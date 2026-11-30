@@ -167,6 +167,16 @@ const catalog: Omit<Pattern, 'href'>[] = [
     slug: 'infrastructure-as-code',
     summary: 'Declare infrastructure in version-controlled code (Terraform, Pulumi) to make deployments reproducible, reviewable, and auditable.',
   },
+  {
+    title: 'Progressive Delivery',
+    domain: 'infra',
+    domainLabel: 'Infrastructure',
+    complexity: 'advanced',
+    complexityRank: 3,
+    tags: ['canary', 'blue-green', 'argo-rollouts', 'traffic-shifting', 'rollback'],
+    slug: 'progressive-delivery',
+    summary: 'Separate deploy from release: run the new version beside the old one, shift traffic in analysed steps, and roll back by routing.',
+  },
 
   // Cross-Domain
   {
