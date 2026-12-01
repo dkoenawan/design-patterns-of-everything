@@ -83,8 +83,13 @@ const jsonLdText = jsonLd && JSON.stringify(jsonLd).replace(/</g, '\\u003c');
     {jsonLdText && <script type="application/ld+json" is:inline set:html={jsonLdText} />}
   </head>
   <body>
+    <!-- First tab stop: lets keyboard and screen-reader users bypass the nine nav links -->
+    <a class="skip-link" href="#content">Skip to content</a>
     <SiteNav />
-    <slot />
+    <!-- tabindex="-1" so following the skip link moves focus here, not just the scroll position -->
+    <div id="content" tabindex="-1">
+      <slot />
+    </div>
     <SiteFooter />
   </body>
 </html>
