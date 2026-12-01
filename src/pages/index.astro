@@ -31,7 +31,11 @@ const jsonLd = {
 
 <BaseLayout title="Design Patterns of Everything · Celestial Atlas" description={description} jsonLd={jsonLd}>
   <AtlasBackdrop client:only="react" />
-  <AtlasMap client:only="react" />
+  <main>
+    <!-- The map is drawn, so the page title is given to assistive technology only -->
+    <h1 class="visually-hidden">Design Patterns of Everything — a celestial atlas of architecture patterns</h1>
+    <AtlasMap client:only="react" />
+  </main>
 </BaseLayout>
 
 <style>

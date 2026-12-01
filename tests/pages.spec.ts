@@ -661,3 +661,32 @@ test('pattern pages link to their charted connections in both directions', async
     }
   }
 });
+
+test('skip link is the first tab stop and moves focus past the navigation', async ({ page }) => {
+  await page.goto(`${BASE}/backend`);
+  await page.waitForLoadState('networkidle');
+
+  const skip = page.locator('a.skip-link');
+  await expect(skip).not.toBeInViewport();
+
+  await page.keyboard.press('Tab');
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#content')).toBeFocused();
+
+  // The next tab stop is inside the page body, not the nav
+  await page.keyboard.press('Tab');
+  const inNav = await page.evaluate(() => !!document.activeElement?.closest('nav.site-nav'));
+  expect(inNav).toBe(false);
+});
+
+test('every page has one main landmark and one h1', async ({ page }) => {
+  const paths = [...pages.map((p) => p.path), ...patternPages.map((slug) => `${BASE}/patterns/${slug}/`)];
+  for (const path of paths) {
+    await page.goto(path);
+    await expect(page.locator('main'), path).toHaveCount(1);
+    await expect(page.locator('h1'), path).toHaveCount(1);
+  }
+});
