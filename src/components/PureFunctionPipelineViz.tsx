@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Layout constants ────────────────────────────────────────────────────────────
 
@@ -91,7 +92,6 @@ function makeMote(): Mote {
 export default function PureFunctionPipelineViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     motes: [] as Mote[],
     rings: [] as Ring[],
@@ -367,11 +367,9 @@ export default function PureFunctionPipelineViz() {
       }
 
       s.motes = s.motes.filter((m) => !toRemove.has(m.id));
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

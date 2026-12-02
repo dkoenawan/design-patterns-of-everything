@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 const W = 640;
 const H = 300;
@@ -59,7 +60,6 @@ let _moteId = 0;
 export default function SchemaValidationFlowViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     motes: [] as Mote[],
     pulses: [] as SchemaPulse[],
@@ -341,12 +341,9 @@ export default function SchemaValidationFlowViz() {
       ctx.fillText('REJECT ✗', sx(W * 0.74), sy(H * 0.92));
 
       ctx.letterSpacing = '0px';
-
-      s.raf = requestAnimationFrame(draw);
     }
 
-    s.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(s.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

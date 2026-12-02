@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Layout constants ───────────────────────────────────────────────────────────
 
@@ -91,7 +92,6 @@ function makeMote(driftRoll: number): Mote {
 export default function GitOpsReconciliationViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     motes: [] as Mote[],
     pulses: [] as RingPulse[],
@@ -366,12 +366,9 @@ export default function GitOpsReconciliationViz() {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

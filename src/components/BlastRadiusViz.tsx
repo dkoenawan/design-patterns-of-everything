@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { antiPatterns } from '../lib/anti-patterns';
+import { startCanvasLoop } from '../lib/motion';
 
 const W = 620;
 const H = 380;
@@ -44,13 +45,11 @@ function severityRadiusFrac(sev: number): number {
 export default function BlastRadiusViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<{
-    raf: number;
     lastTime: number;
     fillProgress: number;
     shockT: number; // 0–1, resets to loop the shockwave ring
     glowPulse: number;
   }>({
-    raf: 0,
     lastTime: 0,
     fillProgress: 0,
     shockT: 0,
@@ -211,14 +210,9 @@ export default function BlastRadiusViz() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText('Blast radius · severity by proximity to core · observer', cx, ch - 8 * scaleY);
-
-      s.raf = requestAnimationFrame(draw);
     }
 
-    const s = stateRef.current;
-    s.raf = requestAnimationFrame(draw);
-
-    return () => cancelAnimationFrame(s.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

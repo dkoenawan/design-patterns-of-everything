@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Layout constants ────────────────────────────────────────────────────────
 
@@ -73,7 +74,6 @@ export default function EventDrivenViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     nextEmit: 0.0,
     motes: [] as Mote[],
@@ -325,12 +325,9 @@ export default function EventDrivenViz() {
       }
 
       s.motes = s.motes.filter((m) => !toRemove.has(m.id));
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

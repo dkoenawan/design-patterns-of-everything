@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 const W = 560;
 const H = 260;
@@ -39,7 +40,6 @@ let moteId = 0;
 export default function StateFlowViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     motes: [] as Mote[],
     nextMote: [0.3, 0.6, 0.9, 1.2] as number[], // stagger per edge
@@ -201,12 +201,9 @@ export default function StateFlowViz() {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

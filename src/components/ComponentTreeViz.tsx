@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Tree topology ─────────────────────────────────────────────────────────────
 
@@ -107,11 +108,9 @@ export default function ComponentTreeViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<{
     particles: Particle[];
-    raf: number;
     lastTime: number;
   }>({
     particles: [],
-    raf: 0,
     lastTime: 0,
   });
 
@@ -247,15 +246,9 @@ export default function ComponentTreeViz() {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-
-    return () => {
-      cancelAnimationFrame(stateRef.current.raf);
-    };
+    return startCanvasLoop(draw);
   }, []);
 
   return (

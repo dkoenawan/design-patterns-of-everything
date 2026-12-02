@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Layout constants ───────────────────────────────────────────────────────────
 
@@ -85,7 +86,6 @@ function makeMote(lane: Lane): Mote {
 export default function IaCPipelineViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     motes: [] as Mote[],
     healthPulses: [] as HealthPulse[],
@@ -310,12 +310,9 @@ export default function IaCPipelineViz() {
       }
 
       s.motes = s.motes.filter((m) => !toRemove.has(m.id));
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

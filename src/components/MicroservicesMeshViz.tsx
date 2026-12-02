@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Layout ────────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,6 @@ function makeMote(edge: Edge): Mote {
 export default function MicroservicesMeshViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     motes: [] as Mote[],
     nextSpawn: 0.4,
@@ -271,12 +271,9 @@ export default function MicroservicesMeshViz() {
         s.motes.push(makeMote(edge));
         s.nextSpawn = 0.3 + Math.random() * 0.5;
       }
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

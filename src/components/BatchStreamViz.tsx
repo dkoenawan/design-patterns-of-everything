@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 const W = 560;
 const H = 300;
@@ -38,7 +39,6 @@ let moteId = 0;
 export default function BatchStreamViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
-    raf: 0,
     lastTime: 0,
     elapsed: 0,
     batchClock: 0,
@@ -308,12 +308,9 @@ export default function BatchStreamViz() {
       ctx.font = `400 italic 9px 'Cormorant Garamond', serif`;
       ctx.fillStyle = `rgba(212,177,94,0.40)`;
       ctx.fillText('low latency · per-event', sx(44), laneY0 + sy(18));
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (
