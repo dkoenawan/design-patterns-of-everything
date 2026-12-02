@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -80,9 +81,8 @@ export default function MedallionViz() {
   const stateRef  = useRef<{
     particles: Particle[];
     nextId: number;
-    raf: number;
     lastTime: number;
-  }>({ particles: [], nextId: 0, raf: 0, lastTime: 0 });
+  }>({ particles: [], nextId: 0, lastTime: 0 });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -296,12 +296,9 @@ export default function MedallionViz() {
         ...stateRef.current.particles.filter((p) => !toRemove.has(p.id)),
         ...toAdd,
       ];
-
-      stateRef.current.raf = requestAnimationFrame(draw);
     }
 
-    stateRef.current.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(stateRef.current.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

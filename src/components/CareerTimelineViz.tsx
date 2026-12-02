@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 const W = 640;
 const H = 220;
@@ -51,7 +52,6 @@ export default function CareerTimelineViz() {
     const ctx = canvas.getContext('2d')!;
 
     const state = {
-      raf: 0,
       lastTime: 0,
       elapsed: 0,
       cometX: LEFT_X,
@@ -262,12 +262,9 @@ export default function CareerTimelineViz() {
       ctx.globalAlpha = 0.2;
       ctx.fillText('Plate vi · Career Trajectory · Observer Chart', sx(W / 2, cw), sy(H - 8, ch));
       ctx.globalAlpha = 1;
-
-      state.raf = requestAnimationFrame(draw);
     }
 
-    state.raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(state.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (

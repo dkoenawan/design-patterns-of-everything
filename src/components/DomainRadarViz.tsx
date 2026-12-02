@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { startCanvasLoop } from '../lib/motion';
 
 const W = 540;
 const H = 340;
@@ -43,13 +44,11 @@ function levelPoint(cx: number, cy: number, maxR: number, i: number, t: number) 
 export default function DomainRadarViz() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<{
-    raf: number;
     lastTime: number;
     fillProgress: number;   // 0–1: how far the fill has drawn in
     sweepAngle: number;     // radians: current scanner angle
     glowPulse: number;      // 0–1: oscillates for node glow
   }>({
-    raf: 0,
     lastTime: 0,
     fillProgress: 0,
     sweepAngle: -Math.PI / 2,
@@ -250,14 +249,9 @@ export default function DomainRadarViz() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText('Domain proficiency · radar chart · observer', cx, ch - 8 * scaleY);
-
-      s.raf = requestAnimationFrame(draw);
     }
 
-    const s = stateRef.current;
-    s.raf = requestAnimationFrame(draw);
-
-    return () => cancelAnimationFrame(s.raf);
+    return startCanvasLoop(draw);
   }, []);
 
   return (
