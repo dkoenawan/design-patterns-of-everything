@@ -236,7 +236,7 @@ Downshift, React Aria hooks and TanStack Table are built this way. The cost is t
 
 ## Live Playground
 
-Experiment with the pattern below. The two tabs show a monolithic `UserCard` component and the refactored composed equivalent. Edit either file to see how composition enables flexible UI assembly without the caller drowning in props.
+Both tabs render the same four screens: a team directory card, a compact mention chip, a profile header and a pending-invite card. In `monolithic.tsx`, `UserCard` builds every region itself. After three screens it takes ten props, most of them flags, and the invite screen still cannot show its "Accept invite" button without an eleventh prop and an edit to `UserCard`. In `composed.tsx`, `Card` only lays out a `media` slot, the `children` and an `actions` slot. Each screen fills those with small pieces (`Avatar`, `Name`, `FollowButton`), so the invite screen was added without touching `Card`. The Follow buttons share one piece of state in both tabs, so clicking either one updates both cards.
 
 <SandpackPlayground
   client:only="react"
@@ -244,306 +244,459 @@ Experiment with the pattern below. The two tabs show a monolithic `UserCard` com
   entry="/composed.tsx"
   files={{
     "/monolithic.tsx": `// ── Before: Monolithic ──────────────────────────────────
-// Every variant and customization point becomes a prop.
-// Adding new features requires modifying the component;
-// callers have no way to control structure.
+// UserCard builds every region itself, so each new screen
+// adds a flag. Three screens in, it takes ten props, and the
+// fourth screen below still needs another edit to UserCard.
+
+import { useState } from "react";
 
 interface User {
-  id: string;
   name: string;
-  avatar: string;
   title: string;
   unread: number;
 }
 
-function MonolithicUserCard({
-  user,
-  showBadge,
-  showFollowButton,
-  onFollow,
-  variant = "default",
-}: {
+interface UserCardProps {
   user: User;
+  variant?: "compact" | "default";
+  showTitle?: boolean;
   showBadge?: boolean;
   showFollowButton?: boolean;
+  following?: boolean;
   onFollow?: () => void;
-  variant?: "compact" | "default" | "detailed";
-}) {
+  showMessageButton?: boolean;
+  onMessage?: () => void;
+  footerNote?: string;
+}
+
+function UserCard(props: UserCardProps) {
+  const { user, variant = "default", showTitle = true } = props;
+  const compact = variant === "compact";
   return (
-    <div style={cardStyle}>
-      <div style={headerStyle}>
-        <img src={user.avatar} style={avatarStyle} alt="" />
-        {showBadge && (
-          <span style={badgeStyle}>{user.unread}</span>
-        )}
+    <div style={compact ? chipStyle : cardStyle}>
+      <div style={rowStyle}>
+        <Initials name={user.name} small={compact} />
+        {props.showBadge && <span style={badgeStyle}>{user.unread}</span>}
+        <div>
+          <div style={nameStyle}>{user.name}</div>
+          {!compact && showTitle && <div style={titleStyle}>{user.title}</div>}
+        </div>
       </div>
-      <div style={bodyStyle}>
-        <h3 style={nameStyle}>{user.name}</h3>
-        {variant !== "compact" && (
-          <p style={titleStyle}>{user.title}</p>
-        )}
-      </div>
-      {showFollowButton && (
-        <button style={buttonStyle} onClick={onFollow}>
-          Follow
-        </button>
+      {(props.showFollowButton || props.showMessageButton) && (
+        <div style={actionsStyle}>
+          {props.showFollowButton && (
+            <button style={buttonStyle} onClick={props.onFollow}>
+              {props.following ? "Following" : "Follow"}
+            </button>
+          )}
+          {props.showMessageButton && (
+            <button style={ghostStyle} onClick={props.onMessage}>
+              Message
+            </button>
+          )}
+        </div>
       )}
+      {props.footerNote && <div style={noteStyle}>{props.footerNote}</div>}
     </div>
   );
 }
 
-const user: User = {
-  id: "usr-1",
-  name: "Alex Chen",
-  avatar: "🧑",
-  title: "Senior Architect",
-  unread: 3,
-};
+function Initials({ name, small }: { name: string; small?: boolean }) {
+  const letters = name.split(" ").map((part) => part[0]).join("");
+  return <span style={small ? smallAvatarStyle : avatarStyle}>{letters}</span>;
+}
+
+const alex: User = { name: "Alex Chen", title: "Senior Architect", unread: 3 };
 
 export default function App() {
+  const [following, setFollowing] = useState(false);
+  const [messages, setMessages] = useState(0);
+  const toggle = () => setFollowing((f) => !f);
   return (
     <div style={appStyle}>
-      <MonolithicUserCard
-        user={user}
-        showBadge
-        showFollowButton
-        variant="default"
-        onFollow={() => console.log("Followed!")}
-      />
+      <Screen label="Team directory" uses={4}>
+        <UserCard user={alex} showFollowButton following={following} onFollow={toggle} />
+      </Screen>
+      <Screen label="Mention chip" uses={2}>
+        <UserCard user={alex} variant="compact" />
+      </Screen>
+      <Screen label="Profile header" uses={7}>
+        <UserCard
+          user={alex}
+          showBadge
+          showFollowButton
+          following={following}
+          onFollow={toggle}
+          showMessageButton
+          onMessage={() => setMessages((n) => n + 1)}
+        />
+      </Screen>
+      <Screen label="Pending invite (new request)" uses={3}>
+        {/* Needs "Accept invite" in place of Follow. UserCard has no way
+            to say that, so the nearest fit is a footer note, and the
+            real fix is an eleventh prop and a change to UserCard. */}
+        <UserCard user={alex} showTitle={false} footerNote="Invited you to Platform Guild" />
+      </Screen>
+      <p style={statusStyle}>
+        UserCard props: 10 · messages sent: {messages}
+      </p>
     </div>
+  );
+}
+
+function Screen({ label, uses, children }: { label: string; uses: number; children: React.ReactNode }) {
+  return (
+    <section style={screenStyle}>
+      <div style={labelStyle}>
+        {label} · {uses} props passed
+      </div>
+      {children}
+    </section>
   );
 }
 
 const appStyle: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+  gap: "16px",
+  alignContent: "start",
   background: "#0a0e1a",
   color: "#e8dcb8",
   padding: "20px",
   minHeight: "100vh",
+  boxSizing: "border-box",
   fontFamily: "system-ui, sans-serif",
+};
+
+const screenStyle: React.CSSProperties = { display: "grid", gap: "8px", alignContent: "start" };
+
+const labelStyle: React.CSSProperties = {
+  fontFamily: "ui-monospace, monospace",
+  fontSize: "10px",
+  letterSpacing: "0.08em",
+  textTransform: "uppercase",
+  color: "#a39570",
+};
+
+const statusStyle: React.CSSProperties = {
+  gridColumn: "1 / -1",
+  margin: 0,
+  fontFamily: "ui-monospace, monospace",
+  fontSize: "11px",
+  color: "#a39570",
 };
 
 const cardStyle: React.CSSProperties = {
   background: "rgba(20,25,40,0.78)",
   border: "0.5px solid rgba(212,177,94,0.35)",
   borderRadius: 0,
-  padding: "16px",
-  width: "240px",
+  padding: "14px",
 };
 
-const headerStyle: React.CSSProperties = {
-  position: "relative",
-  marginBottom: "12px",
+const chipStyle: React.CSSProperties = {
+  ...cardStyle,
+  padding: "6px 10px",
+  justifySelf: "start",
 };
+
+const rowStyle: React.CSSProperties = { display: "flex", alignItems: "center", gap: "12px" };
 
 const avatarStyle: React.CSSProperties = {
-  width: "48px",
-  height: "48px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "44px",
+  height: "44px",
   borderRadius: "50%",
-  fontSize: "32px",
-  textAlign: "center",
-  lineHeight: "48px",
+  border: "0.5px solid #d4b15e",
+  color: "#f1d98a",
+  fontSize: "15px",
+  fontWeight: 600,
+};
+
+const smallAvatarStyle: React.CSSProperties = {
+  ...avatarStyle,
+  width: "24px",
+  height: "24px",
+  fontSize: "10px",
 };
 
 const badgeStyle: React.CSSProperties = {
   position: "absolute",
-  top: 0,
-  right: 0,
+  top: "-6px",
+  right: "-6px",
   background: "#d4b15e",
   color: "#0a0e1a",
-  width: "24px",
-  height: "24px",
-  borderRadius: "50%",
-  display: "flex",
+  minWidth: "18px",
+  height: "18px",
+  borderRadius: "9px",
+  display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
+  fontSize: "11px",
+  fontWeight: 700,
+};
+
+const nameStyle: React.CSSProperties = { fontSize: "15px", fontWeight: 600 };
+
+const titleStyle: React.CSSProperties = { marginTop: "2px", fontSize: "12px", color: "#a39570" };
+
+const noteStyle: React.CSSProperties = {
+  marginTop: "10px",
   fontSize: "12px",
-  fontWeight: "bold",
-};
-
-const bodyStyle: React.CSSProperties = {
-  marginBottom: "12px",
-};
-
-const nameStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: "16px",
-  fontWeight: 600,
-};
-
-const titleStyle: React.CSSProperties = {
-  margin: "4px 0 0 0",
-  fontSize: "12px",
+  fontStyle: "italic",
   color: "#a39570",
 };
+
+const actionsStyle: React.CSSProperties = { display: "flex", gap: "8px", marginTop: "12px" };
 
 const buttonStyle: React.CSSProperties = {
   background: "#d4b15e",
   color: "#0a0e1a",
   border: "none",
   borderRadius: 0,
-  padding: "8px 16px",
+  padding: "7px 14px",
   fontSize: "12px",
   fontWeight: 600,
   cursor: "pointer",
 };
+
+const ghostStyle: React.CSSProperties = {
+  ...buttonStyle,
+  background: "transparent",
+  color: "#d4b15e",
+  border: "0.5px solid #d4b15e",
+};
 `,
     "/composed.tsx": `// ── After: Composed ─────────────────────────────────────
-// Structure is stable; content is caller-supplied.
-// New UI variations require no changes to Card; just
-// pass different children.
+// Card owns layout only: children for the main region and
+// named slots (media, actions) for the others. Each screen
+// fills the slots itself, so the fourth screen below needed
+// no change to Card.
+
+import { useState } from "react";
 
 function Card({
-  header,
-  body,
-  footer,
+  media,
+  actions,
+  compact,
+  children,
 }: {
-  header: React.ReactNode;
-  body: React.ReactNode;
-  footer?: React.ReactNode;
+  media?: React.ReactNode;
+  actions?: React.ReactNode;
+  compact?: boolean;
+  children: React.ReactNode;
 }) {
   return (
-    <div style={cardStyle}>
-      {header && <div style={headerStyle}>{header}</div>}
-      {body && <div style={bodyStyle}>{body}</div>}
-      {footer && <div style={footerStyle}>{footer}</div>}
+    <div style={compact ? chipStyle : cardStyle}>
+      <div style={rowStyle}>
+        {media}
+        <div>{children}</div>
+      </div>
+      {actions && <div style={actionsStyle}>{actions}</div>}
     </div>
   );
 }
 
-function UserAvatar({
-  src,
-  badge,
-}: {
-  src: string;
-  badge?: number;
-}) {
+// Focused pieces. Each owns one concern and knows nothing about Card.
+function Avatar({ name, badge, small }: { name: string; badge?: number; small?: boolean }) {
+  const letters = name.split(" ").map((part) => part[0]).join("");
   return (
-    <div style={avatarContainerStyle}>
-      <img src={src} style={avatarStyle} alt="" />
-      {badge !== undefined && (
-        <span style={badgeStyle}>{badge}</span>
-      )}
-    </div>
+    <span style={{ position: "relative" }}>
+      <span style={small ? smallAvatarStyle : avatarStyle}>{letters}</span>
+      {badge !== undefined && <span style={badgeStyle}>{badge}</span>}
+    </span>
   );
 }
 
-function UserBio({
-  name,
-  title,
-}: {
-  name: string;
-  title: string;
-}) {
-  return (
-    <div>
-      <h3 style={nameStyle}>{name}</h3>
-      <p style={titleStyle}>{title}</p>
-    </div>
-  );
+function Name({ children }: { children: React.ReactNode }) {
+  return <div style={nameStyle}>{children}</div>;
 }
 
-function FollowButton({ onClick }: { onClick?: () => void }) {
+function Subtitle({ children }: { children: React.ReactNode }) {
+  return <div style={titleStyle}>{children}</div>;
+}
+
+function FollowButton({ following, onToggle }: { following: boolean; onToggle: () => void }) {
   return (
-    <button style={buttonStyle} onClick={onClick}>
-      Follow
+    <button style={buttonStyle} onClick={onToggle}>
+      {following ? "Following" : "Follow"}
     </button>
   );
 }
 
-// Caller composes the full card from focused pieces
 export default function App() {
+  const [following, setFollowing] = useState(false);
+  const [messages, setMessages] = useState(0);
+  const [accepted, setAccepted] = useState(false);
+  const toggle = () => setFollowing((f) => !f);
   return (
     <div style={appStyle}>
-      <Card
-        header={<UserAvatar src="🧑" badge={3} />}
-        body={<UserBio name="Alex Chen" title="Senior Architect" />}
-        footer={
-          <FollowButton onClick={() => console.log("Followed!")} />
-        }
-      />
+      <Screen label="Team directory">
+        <Card
+          media={<Avatar name="Alex Chen" />}
+          actions={<FollowButton following={following} onToggle={toggle} />}
+        >
+          <Name>Alex Chen</Name>
+          <Subtitle>Senior Architect</Subtitle>
+        </Card>
+      </Screen>
+      <Screen label="Mention chip">
+        <Card compact media={<Avatar name="Alex Chen" small />}>
+          <Name>Alex Chen</Name>
+        </Card>
+      </Screen>
+      <Screen label="Profile header">
+        <Card
+          media={<Avatar name="Alex Chen" badge={3} />}
+          actions={
+            <>
+              <FollowButton following={following} onToggle={toggle} />
+              <button style={ghostStyle} onClick={() => setMessages((n) => n + 1)}>
+                Message
+              </button>
+            </>
+          }
+        >
+          <Name>Alex Chen</Name>
+          <Subtitle>Senior Architect</Subtitle>
+        </Card>
+      </Screen>
+      <Screen label="Pending invite (new request)">
+        {/* New screen, no change to Card: it fills the same slots
+            with different content. */}
+        <Card
+          media={<Avatar name="Alex Chen" />}
+          actions={
+            <button style={buttonStyle} onClick={() => setAccepted(true)} disabled={accepted}>
+              {accepted ? "Joined" : "Accept invite"}
+            </button>
+          }
+        >
+          <Name>Alex Chen</Name>
+          <Subtitle>Invited you to Platform Guild</Subtitle>
+        </Card>
+      </Screen>
+      <p style={statusStyle}>
+        Card props: media, actions, compact, children · messages sent: {messages}
+      </p>
     </div>
   );
 }
 
+function Screen({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section style={screenStyle}>
+      <div style={labelStyle}>{label}</div>
+      {children}
+    </section>
+  );
+}
+
 const appStyle: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+  gap: "16px",
+  alignContent: "start",
   background: "#0a0e1a",
   color: "#e8dcb8",
   padding: "20px",
   minHeight: "100vh",
+  boxSizing: "border-box",
   fontFamily: "system-ui, sans-serif",
+};
+
+const screenStyle: React.CSSProperties = { display: "grid", gap: "8px", alignContent: "start" };
+
+const labelStyle: React.CSSProperties = {
+  fontFamily: "ui-monospace, monospace",
+  fontSize: "10px",
+  letterSpacing: "0.08em",
+  textTransform: "uppercase",
+  color: "#a39570",
+};
+
+const statusStyle: React.CSSProperties = {
+  gridColumn: "1 / -1",
+  margin: 0,
+  fontFamily: "ui-monospace, monospace",
+  fontSize: "11px",
+  color: "#a39570",
 };
 
 const cardStyle: React.CSSProperties = {
   background: "rgba(20,25,40,0.78)",
   border: "0.5px solid rgba(212,177,94,0.35)",
   borderRadius: 0,
-  padding: "16px",
-  width: "240px",
+  padding: "14px",
 };
 
-const headerStyle: React.CSSProperties = {
-  marginBottom: "12px",
+const chipStyle: React.CSSProperties = {
+  ...cardStyle,
+  padding: "6px 10px",
+  justifySelf: "start",
 };
 
-const bodyStyle: React.CSSProperties = {
-  marginBottom: "12px",
-};
-
-const footerStyle: React.CSSProperties = {
-  marginTop: "12px",
-};
-
-const avatarContainerStyle: React.CSSProperties = {
-  position: "relative",
-  width: "fit-content",
-};
+const rowStyle: React.CSSProperties = { display: "flex", alignItems: "center", gap: "12px" };
 
 const avatarStyle: React.CSSProperties = {
-  width: "48px",
-  height: "48px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "44px",
+  height: "44px",
   borderRadius: "50%",
-  fontSize: "32px",
-  textAlign: "center",
-  lineHeight: "48px",
+  border: "0.5px solid #d4b15e",
+  color: "#f1d98a",
+  fontSize: "15px",
+  fontWeight: 600,
+};
+
+const smallAvatarStyle: React.CSSProperties = {
+  ...avatarStyle,
+  width: "24px",
+  height: "24px",
+  fontSize: "10px",
 };
 
 const badgeStyle: React.CSSProperties = {
   position: "absolute",
-  top: 0,
-  right: 0,
+  top: "-6px",
+  right: "-6px",
   background: "#d4b15e",
   color: "#0a0e1a",
-  width: "24px",
-  height: "24px",
-  borderRadius: "50%",
-  display: "flex",
+  minWidth: "18px",
+  height: "18px",
+  borderRadius: "9px",
+  display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "12px",
-  fontWeight: "bold",
+  fontSize: "11px",
+  fontWeight: 700,
 };
 
-const nameStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: "16px",
-  fontWeight: 600,
-};
+const nameStyle: React.CSSProperties = { fontSize: "15px", fontWeight: 600 };
 
-const titleStyle: React.CSSProperties = {
-  margin: "4px 0 0 0",
-  fontSize: "12px",
-  color: "#a39570",
-};
+const titleStyle: React.CSSProperties = { marginTop: "2px", fontSize: "12px", color: "#a39570" };
+
+const actionsStyle: React.CSSProperties = { display: "flex", gap: "8px", marginTop: "12px" };
 
 const buttonStyle: React.CSSProperties = {
   background: "#d4b15e",
   color: "#0a0e1a",
   border: "none",
   borderRadius: 0,
-  padding: "8px 16px",
+  padding: "7px 14px",
   fontSize: "12px",
   fontWeight: 600,
   cursor: "pointer",
+};
+
+const ghostStyle: React.CSSProperties = {
+  ...buttonStyle,
+  background: "transparent",
+  color: "#d4b15e",
+  border: "0.5px solid #d4b15e",
 };
 `,
   }}

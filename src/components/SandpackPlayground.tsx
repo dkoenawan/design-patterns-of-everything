@@ -33,10 +33,13 @@ const RUNNERS = {
   'react-ts': {
     path: '/index.tsx',
     // No StrictMode: its double render would inflate the render counts the
-    // state-management example displays.
+    // state-management example displays. The body styles remove the
+    // template page's default white 8px margin around the examples.
     code: (mod: string) =>
       `import { createRoot } from "react-dom/client";\n` +
       `import App from "${mod}";\n\n` +
+      `document.body.style.margin = "0";\n` +
+      `document.body.style.background = "#0a0e1a";\n` +
       `createRoot(document.getElementById("root")!).render(<App />);\n`,
   },
 } as const;
