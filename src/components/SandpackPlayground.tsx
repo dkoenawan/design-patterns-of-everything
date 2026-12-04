@@ -1,12 +1,11 @@
-import { useEffect } from 'react';
-import {
-  SandpackProvider,
-  SandpackCodeEditor,
-  SandpackPreview,
-  SandpackConsole,
-  SandpackLayout,
-  useSandpack,
-} from '@codesandbox/sandpack-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+
+// Sandpack is ~620 kB of JavaScript, so it is fetched only when the
+// playground comes within a screen of the viewport, not on page load.
+const SandpackFrame = lazy(() => import('./SandpackFrame'));
+
+/** Editor and output pane height, in px. */
+const PANE_HEIGHT = 380;
 
 interface SandpackPlaygroundProps {
   files: Record<string, string>;
@@ -49,21 +48,6 @@ const templateFor = (entry: string): Template =>
 /** "/after.ts" → "./after" */
 const toModule = (path: string) => '.' + path.replace(/\.tsx?$/, '');
 
-/** Re-points the runner at the open tab whenever the reader switches tabs. */
-function RunActiveFile({ template, files }: { template: Template; files: string[] }) {
-  const { sandpack } = useSandpack();
-  const { activeFile, updateFile } = sandpack;
-  const runner = RUNNERS[template];
-  useEffect(() => {
-    if (!files.includes(activeFile)) return;
-    const code = runner.code(toModule(activeFile));
-    if (sandpack.files[runner.path]?.code !== code) updateFile(runner.path, code);
-    // sandpack.files is read only to skip redundant updates.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeFile, runner, updateFile, files]);
-  return null;
-}
-
 // Celestial Atlas theme mapped to Sandpack's custom theme format.
 const atlasTheme = {
   colors: {
@@ -105,30 +89,71 @@ export default function SandpackPlayground({
   const template = templateFor(entry);
   const runner = RUNNERS[template];
   const visibleFiles = Object.keys(files);
+  const near = useNearViewport<HTMLDivElement>();
   return (
-    <div style={wrapStyle}>
+    <div style={wrapStyle} ref={near.ref}>
       {title && <p style={labelStyle}>{title}</p>}
-      <SandpackProvider
-        files={{ ...files, [runner.path]: runner.code(toModule(entry)) }}
-        theme={atlasTheme}
-        template={template}
-        options={{ activeFile: entry, visibleFiles }}
-      >
-        <RunActiveFile template={template} files={visibleFiles} />
-        <SandpackLayout style={{ borderRadius: 0, border: '0.5px solid rgba(212,177,94,0.35)' }}>
-          <SandpackCodeEditor showLineNumbers showTabs style={{ height: 380 }} />
-          {template === 'react-ts' ? (
-            <SandpackPreview style={{ height: 380 }} showOpenInCodeSandbox={false} />
-          ) : (
-            <SandpackConsole
-              standalone
-              resetOnPreviewRestart
-              showSyntaxError
-              style={{ height: 380 }}
-            />
-          )}
-        </SandpackLayout>
-      </SandpackProvider>
+      {near.reached ? (
+        <Suspense fallback={<Placeholder />}>
+          <SandpackFrame
+            files={{ ...files, [runner.path]: runner.code(toModule(entry)) }}
+            visibleFiles={visibleFiles}
+            entry={entry}
+            template={template}
+            runnerPath={runner.path}
+            runnerCode={runActiveFile[template]}
+            theme={atlasTheme}
+            height={PANE_HEIGHT}
+          />
+        </Suspense>
+      ) : (
+        <Placeholder />
+      )}
+    </div>
+  );
+}
+
+// Stable per template, so the frame's tab-switch effect does not re-run on
+// every render.
+const runActiveFile = {
+  'vanilla-ts': (path: string) => RUNNERS['vanilla-ts'].code(toModule(path)),
+  'react-ts': (path: string) => RUNNERS['react-ts'].code(toModule(path)),
+};
+
+/**
+ * True once the element is within one viewport height of the screen, and
+ * stays true. Falls back to true where IntersectionObserver is missing.
+ */
+function useNearViewport<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reached) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setReached(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setReached(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '100% 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [reached]);
+  return { ref, reached };
+}
+
+/** Holds the playground's space until Sandpack arrives, so nothing jumps. */
+function Placeholder() {
+  return (
+    <div style={placeholderStyle} aria-busy="true">
+      Loading the live example…
     </div>
   );
 }
@@ -146,4 +171,17 @@ const labelStyle: React.CSSProperties = {
   textTransform: 'uppercase',
   color: '#a39570',
   marginBottom: '10px',
+};
+
+const placeholderStyle: React.CSSProperties = {
+  height: PANE_HEIGHT,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  border: '0.5px solid rgba(212,177,94,0.35)',
+  background: '#0d1120',
+  fontFamily: "'JetBrains Mono', monospace",
+  fontSize: '11px',
+  letterSpacing: '1px',
+  color: '#a39570',
 };
