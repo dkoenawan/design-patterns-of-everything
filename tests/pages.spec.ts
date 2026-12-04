@@ -130,8 +130,12 @@ for (const slug of patternPages) {
     await expect(page.locator('h1.pattern-title')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.pattern-body h2').first()).toBeVisible();
 
-    // The client:only Sandpack island mounts and shows its label
-    await expect(page.getByText(/^Live example ·/)).toBeVisible({ timeout: 10000 });
+    // The client:only island mounts and shows its label; Sandpack itself
+    // loads once the playground nears the viewport, so scroll to it.
+    const label = page.getByText(/^Live example ·/);
+    await expect(label).toBeVisible({ timeout: 10000 });
+    await label.scrollIntoViewIfNeeded();
+    await expect(page.locator('.sp-tab-button').first()).toBeVisible({ timeout: 15000 });
 
     // The output pane matches the example: React (.tsx) examples render in a
     // preview, script (.ts) examples print to a console. Only the example
@@ -147,6 +151,27 @@ for (const slug of patternPages) {
     expect(errors).toHaveLength(0);
   });
 }
+
+// Sandpack is ~620 kB, so a pattern page must not fetch it until the reader
+// scrolls toward the playground, which sits below the first screen.
+test('pattern page defers the Sandpack bundle until the playground nears view', async ({ page }) => {
+  const sandpackRequests: string[] = [];
+  page.on('request', (req) => {
+    if (/SandpackFrame|sandpack-react/i.test(req.url())) sandpackRequests.push(req.url());
+  });
+
+  await page.goto(`${BASE}/patterns/backend/dependency-injection`);
+  await page.waitForLoadState('load');
+  const label = page.getByText(/^Live example ·/);
+  await expect(label).toBeAttached({ timeout: 10000 });
+  await expect(page.getByText('Loading the live example…')).toBeAttached();
+  expect(sandpackRequests).toHaveLength(0);
+
+  await label.scrollIntoViewIfNeeded();
+  await expect(page.locator('.sp-tab-button').first()).toBeVisible({ timeout: 15000 });
+  expect(sandpackRequests.length).toBeGreaterThan(0);
+  await expect(page.getByText('Loading the live example…')).toHaveCount(0);
+});
 
 // The sitemap must list every page covered above, each exactly once, in the
 // same trailing-slash form the pages declare as their canonical URL.
