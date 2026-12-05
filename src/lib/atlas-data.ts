@@ -273,6 +273,18 @@ export const patterns: Pattern[] = [
     note: 'Define and provision infrastructure declaratively through versioned configuration, enabling reproducible environments.',
     href: '/patterns/infra/infrastructure-as-code',
   },
+  {
+    id: 'progressive-delivery',
+    domain: 'infra',
+    name: 'Progressive Delivery',
+    x: -680,
+    y: 390,
+    mag: 1.1,
+    type: 'pattern',
+    complexity: 3,
+    note: 'Deploy a new version beside the old one, shift traffic to it in measured steps, and roll back by routing rather than redeploying.',
+    href: '/patterns/infra/progressive-delivery',
+  },
 
   // Cross-domain — placed at domain boundaries
   {
@@ -334,6 +346,7 @@ export const connections: Connection[] = [
   // Infra cluster
   { from: 'infrastructure-as-code', to: 'docker-port-mapping' },
   { from: 'docker-port-mapping', to: 'multi-database-orchestration' },
+  { from: 'infrastructure-as-code', to: 'progressive-delivery' },
 
   // Cross-domain connections
   { from: 'single-responsibility', to: 'component-composition', cross: true },
@@ -341,6 +354,7 @@ export const connections: Connection[] = [
   { from: 'dependency-injection', to: 'composition-over-inheritance', cross: true },
   { from: 'infrastructure-as-code', to: 'medallion-architecture', cross: true },
   { from: 'hexagonal-architecture', to: 'multi-database-orchestration', cross: true },
+  { from: 'progressive-delivery', to: 'micro-frontend-architecture', cross: true },
 ];
 
 /**

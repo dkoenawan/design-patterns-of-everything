@@ -70,7 +70,7 @@ test('landing page domain cards link to domain pages', async ({ page }) => {
 test('patterns catalog cards link to pattern pages', async ({ page, request }) => {
   await page.goto(`${BASE}/patterns-catalog`);
   const cards = page.locator('a.pattern-card');
-  await expect(cards).toHaveCount(16);
+  await expect(cards).toHaveCount(patternPages.length);
 
   for (const href of await cards.evaluateAll((links) => links.map((a) => a.getAttribute('href')!))) {
     expect(href).toMatch(new RegExp(`^${BASE}/patterns/.+/$`));
@@ -116,6 +116,7 @@ const patternPages = [
   'infra/docker-port-mapping',
   'infra/multi-database-orchestration',
   'infra/infrastructure-as-code',
+  'infra/progressive-delivery',
 ];
 
 for (const slug of patternPages) {
