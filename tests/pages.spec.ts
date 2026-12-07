@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 const BASE = '/design-patterns-of-everything';
 
@@ -147,6 +149,48 @@ for (const slug of patternPages) {
     expect(errors).toHaveLength(0);
   });
 }
+
+// MDX strips up to two leading spaces from every line of a multi-line
+// expression, so example code written inline in a playground's `files` prop
+// reached the editor partly flattened. Examples now live as source files under
+// docs/patterns/<domain>/examples/<pattern>/ and are imported with `?raw`.
+// The code the page hands the playground must match those files exactly.
+test('playground examples reach the page with their indentation intact', async ({ request }) => {
+  const examplesDirs = readdirSync('docs/patterns', { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .flatMap((d) => {
+      const dir = join('docs/patterns', d.name, 'examples');
+      return existsSync(dir) ? readdirSync(dir).map((name) => join(dir, name)) : [];
+    });
+  expect(examplesDirs.length).toBeGreaterThanOrEqual(15);
+
+  for (const dir of examplesDirs) {
+    const name = basename(dir);
+    const slug = patternPages.find((s) => s.endsWith(`/${name}`));
+    expect(slug, `no pattern page for ${dir}`).toBeDefined();
+
+    const html = await (await request.get(`${BASE}/patterns/${slug}/`)).text();
+    const island = html.match(/<astro-island[^>]*SandpackPlayground[^>]*>/)?.[0] ?? '';
+    const props = island.match(/props="([^"]*)"/)?.[1];
+    expect(props, `no playground island on ${slug}`).toBeDefined();
+    const decoded = props!
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, '&');
+    // Astro serialises each prop as [type, value].
+    const files = JSON.parse(decoded).files[1] as Record<string, [number, string]>;
+
+    const onDisk = readdirSync(dir).sort();
+    expect(Object.keys(files).map((p) => p.slice(1)).sort()).toEqual(onDisk);
+    for (const file of onDisk) {
+      const source = readFileSync(join(dir, file), 'utf8');
+      expect(source).toMatch(/\n {2}\S/);
+      expect(files[`/${file}`][1], `${slug} ${file}`).toBe(source);
+    }
+  }
+});
 
 // The sitemap must list every page covered above, each exactly once, in the
 // same trailing-slash form the pages declare as their canonical URL.
