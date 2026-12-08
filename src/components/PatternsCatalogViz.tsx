@@ -88,7 +88,8 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
       {/* Search */}
       <div className="search-box">
         <input
-          type="text"
+          type="search"
+          aria-label="Search patterns"
           placeholder="Search patterns by name, summary, or tags..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
@@ -98,8 +99,8 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
 
       {/* Filters */}
       <div className="filter-section">
-        <div className="filter-group">
-          <h3 className="filter-label">By Domain</h3>
+        <fieldset className="filter-group">
+          <legend className="filter-label">By Domain</legend>
           <div className="filter-options">
             {['backend', 'data', 'frontend', 'infra', 'cross-domain'].map((domain) => (
               <label key={domain} className="filter-checkbox">
@@ -114,10 +115,10 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
               </label>
             ))}
           </div>
-        </div>
+        </fieldset>
 
-        <div className="filter-group">
-          <h3 className="filter-label">By Complexity</h3>
+        <fieldset className="filter-group">
+          <legend className="filter-label">By Complexity</legend>
           <div className="filter-options">
             {['fundamentals', 'core', 'advanced', 'expert'].map((complexity) => (
               <label key={complexity} className="filter-checkbox">
@@ -130,13 +131,13 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
               </label>
             ))}
           </div>
-        </div>
+        </fieldset>
       </div>
 
       {/* Results */}
       <div className="results-section">
         <div className="results-header">
-          <p className="results-count">
+          <p className="results-count" role="status">
             {filtered.length} of {patterns.length} patterns
           </p>
         </div>
@@ -154,7 +155,7 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
                 className="pattern-card"
               >
                 <div className="pattern-header">
-                  <h3 className="pattern-title">{pattern.title}</h3>
+                  <h2 className="pattern-title">{pattern.title}</h2>
                   <div className="pattern-badges">
                     <span
                       className="badge badge-domain"
@@ -218,6 +219,10 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
           color: var(--ink-dim);
         }
 
+        .search-input::-webkit-search-cancel-button {
+          -webkit-appearance: none;
+        }
+
         .filter-section {
           display: grid;
           grid-template-columns: 1fr 1fr;
@@ -231,13 +236,18 @@ const PatternsCatalogViz: React.FC<Props> = ({ patterns }) => {
           display: flex;
           flex-direction: column;
           gap: 12px;
+          border: 0;
+          margin: 0;
+          padding: 0;
+          min-width: 0;
         }
 
         .filter-label {
           font-size: 13px;
           font-style: italic;
           color: var(--ink-dim);
-          margin: 0;
+          margin: 0 0 12px;
+          padding: 0;
           letter-spacing: 0.5px;
           text-transform: uppercase;
         }
