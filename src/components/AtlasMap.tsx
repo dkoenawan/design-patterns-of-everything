@@ -347,6 +347,184 @@ function Drawer({ pattern, onClose }: DrawerProps) {
   );
 }
 
+// ── Search ────────────────────────────────────────────────────────────────────
+
+// Labels show above 0.7 and complexity diamonds above 1.1, so a focused star
+// is drawn at a scale where both are visible.
+const FOCUS_SCALE = 1.2;
+const MAX_RESULTS = 6;
+
+const domainNameById = new Map(domains.map((d) => [d.id, d.name]));
+
+function searchPatterns(query: string): Pattern[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const nameHits: Pattern[] = [];
+  const otherHits: Pattern[] = [];
+  for (const p of patterns) {
+    if (p.name.toLowerCase().includes(q)) nameHits.push(p);
+    else if (
+      (domainNameById.get(p.domain) ?? '').toLowerCase().includes(q) ||
+      p.note.toLowerCase().includes(q)
+    ) otherHits.push(p);
+  }
+  return [...nameHits, ...otherHits].slice(0, MAX_RESULTS);
+}
+
+interface MapSearchProps {
+  right: number;
+  onChoose: (id: string) => void;
+}
+
+function MapSearch({ right, onChoose }: MapSearchProps) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const results = searchPatterns(query);
+  const expanded = open && query.trim() !== '';
+
+  const choose = (p: Pattern) => {
+    onChoose(p.id);
+    setQuery(p.name);
+    setOpen(false);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' && results.length) {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (i + 1) % results.length);
+    } else if (e.key === 'ArrowUp' && results.length) {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (i - 1 + results.length) % results.length);
+    } else if (e.key === 'Enter' && expanded && results[active]) {
+      e.preventDefault();
+      choose(results[active]);
+    } else if (e.key === 'Escape') {
+      // First Escape closes the list; a second one clears the query
+      if (expanded) setOpen(false);
+      else setQuery('');
+    }
+  };
+
+  return (
+    <div style={{
+      position: 'fixed',
+      top: 76,
+      right,
+      zIndex: 20,
+      background: 'rgba(20,25,40,0.84)',
+      border: '0.5px solid rgba(212,177,94,0.35)',
+      backdropFilter: 'blur(8px) saturate(110%)',
+      padding: '14px 20px',
+      transition: 'right 350ms ease-out',
+      width: 260,
+    }}>
+      <label
+        htmlFor="atlas-search"
+        style={{
+          display: 'block',
+          fontSize: 10,
+          fontFamily: "'Cormorant Garamond', serif",
+          fontStyle: 'italic',
+          letterSpacing: '3px',
+          textTransform: 'uppercase',
+          color: '#a39570',
+          marginBottom: 8,
+        }}
+      >
+        Find a star
+      </label>
+      <input
+        id="atlas-search"
+        type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="atlas-search-results"
+        aria-expanded={expanded}
+        aria-activedescendant={expanded && results[active] ? `atlas-search-${results[active].id}` : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="Pattern, principle or domain"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
+        onFocus={() => { setFocused(true); setOpen(true); }}
+        onBlur={() => { setFocused(false); setOpen(false); }}
+        onKeyDown={onKeyDown}
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          background: 'transparent',
+          border: 'none',
+          // The underline brightens to gold as the focus indicator
+          borderBottom: focused ? '1px solid #d4b15e' : '1px solid rgba(212,177,94,0.35)',
+          borderRadius: 0,
+          outline: 'none',
+          padding: '4px 0 6px',
+          fontSize: 16,
+          fontFamily: "'Cormorant Garamond', serif",
+          fontStyle: 'italic',
+          color: '#e8dcb8',
+        }}
+      />
+      <ul
+        id="atlas-search-results"
+        role="listbox"
+        aria-label="Matching stars"
+        hidden={!expanded}
+        style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}
+      >
+        {results.map((p, i) => (
+          <li
+            key={p.id}
+            id={`atlas-search-${p.id}`}
+            role="option"
+            aria-selected={i === active}
+            // mousedown, not click: the input's blur would close the list first
+            onMouseDown={(e) => { e.preventDefault(); choose(p); }}
+            onMouseEnter={() => setActive(i)}
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              gap: 10,
+              padding: '5px 0',
+              cursor: 'pointer',
+              fontSize: 15,
+              fontFamily: "'Cormorant Garamond', serif",
+              fontStyle: 'italic',
+              color: i === active ? '#f1d98a' : '#e8dcb8',
+            }}
+          >
+            <span aria-hidden="true" style={{
+              fontSize: 10,
+              fontFamily: "'JetBrains Mono', monospace",
+              color: DOMAIN_TINTS[p.domain],
+              letterSpacing: '1px',
+              minWidth: 18,
+            }}>
+              {CHART_NUMS[p.domain]}
+            </span>
+            {p.name}
+          </li>
+        ))}
+        {results.length === 0 && (
+          <li role="presentation" style={{
+            fontSize: 14,
+            fontFamily: "'Cormorant Garamond', serif",
+            fontStyle: 'italic',
+            color: '#a39570',
+            padding: '5px 0',
+          }}>
+            No star by that name is charted.
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function AtlasMap() {
@@ -467,6 +645,25 @@ export default function AtlasMap() {
     transform.current = { x: svg.clientWidth / 2, y: svg.clientHeight / 2, scale: 0.55 };
     applyTransform();
     setScale(0.55);
+  }, [applyTransform]);
+
+  // Centre a star in the uncovered part of the map (the drawer takes 420px on
+  // the right once it opens), zoom in far enough for its label to show, and
+  // open its drawer.
+  const focusPattern = useCallback((id: string) => {
+    const svg = svgRef.current;
+    const p = patternById.get(id);
+    if (!svg || !p) return;
+    const visibleWidth = svg.clientWidth > 900 ? svg.clientWidth - 420 : svg.clientWidth;
+    const newScale = Math.max(transform.current.scale, FOCUS_SCALE);
+    transform.current = {
+      x: visibleWidth / 2 - p.x * newScale,
+      y: svg.clientHeight / 2 - p.y * newScale,
+      scale: newScale,
+    };
+    applyTransform();
+    setScale(newScale);
+    setSelectedId(id);
   }, [applyTransform]);
 
   const showConstellationNames = scale < 1.1;
@@ -732,30 +929,11 @@ export default function AtlasMap() {
         </div>
       </div>
 
-      {/* Top-right: Search placeholder */}
-      <div style={{
-        position: 'fixed',
-        top: 76,
-        right: selectedPattern ? 444 : 24,
-        zIndex: 20,
-        background: 'rgba(20,25,40,0.84)',
-        border: '0.5px solid rgba(212,177,94,0.35)',
-        backdropFilter: 'blur(8px) saturate(110%)',
-        padding: '14px 20px',
-        transition: 'right 350ms ease-out',
-        opacity: 0.5,
-        pointerEvents: 'none',
-        width: 220,
-      }}>
-        <div style={{
-          fontSize: 11,
-          fontFamily: "'JetBrains Mono', monospace",
-          color: '#a39570',
-          letterSpacing: '1.5px',
-        }}>
-          SEARCH — deferred
-        </div>
-      </div>
+      {/* Top-right: Search */}
+      <MapSearch
+        right={selectedPattern ? 444 : 24}
+        onChoose={focusPattern}
+      />
 
       {/* Bottom-left: Legend */}
       <div style={{
