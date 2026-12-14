@@ -28,7 +28,18 @@ function isActive(href: string): boolean {
       <span class="wordmark-text">Celestial Atlas</span>
     </a>
 
-    <ul class="nav-links" role="list">
+    <button
+      type="button"
+      class="nav-toggle"
+      aria-expanded="false"
+      aria-controls="site-nav-links"
+      hidden
+    >
+      <span class="nav-toggle-glyph" aria-hidden="true"></span>
+      Contents
+    </button>
+
+    <ul class="nav-links" id="site-nav-links" role="list">
       {navLinks.slice(1).map((link) => (
         <li>
           <a
@@ -123,19 +134,144 @@ function isActive(href: string): boolean {
     border-color: var(--line);
   }
 
-  @media (max-width: 600px) {
-    .nav-links {
-      gap: 0;
+  /* Contents toggle: only shown, by the script below, when the links are folded */
+  .nav-toggle {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1.8px;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    background: none;
+    border: 0.5px solid var(--line);
+    border-radius: 0;
+    padding: 7px 12px;
+    cursor: pointer;
+    transition: color 150ms, border-color 150ms;
+  }
+
+  .nav-toggle:hover,
+  .nav-toggle[aria-expanded='true'] {
+    color: var(--gold-bright);
+    border-color: var(--paper-border);
+  }
+
+  /* Three hairlines that close to one when the index is open */
+  .nav-toggle-glyph {
+    position: relative;
+    width: 12px;
+    height: 0.5px;
+    background: currentColor;
+    box-shadow: 0 -4px 0 currentColor, 0 4px 0 currentColor;
+    transition: box-shadow 150ms;
+  }
+
+  .nav-toggle[aria-expanded='true'] .nav-toggle-glyph {
+    box-shadow: none;
+  }
+
+  /*
+   * Below 1024px the wordmark and eight links no longer fit on one line
+   * (they overflowed the page by ~100px at tablet width, ~230px on phones).
+   * Without the script the links wrap under the wordmark; with it they fold
+   * into a panel under the 52px bar, so the sticky bar's height never changes.
+   */
+  @media (max-width: 1023px) {
+    .nav-inner {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 52px;
+      row-gap: 0;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
+    .nav-links {
+      flex-wrap: wrap;
+    }
+
+    :global(.nav-js) .nav-inner {
+      position: relative;
+      flex-wrap: nowrap;
+      height: 52px;
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+
+    :global(.nav-js) .nav-toggle {
+      display: inline-flex;
+    }
+
+    :global(.nav-js) .nav-links {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 4px;
+      padding: 16px clamp(28px, 5vw, 64px) 20px;
+      background: var(--sky);
+      border-bottom: 0.5px solid var(--paper-border);
+      max-height: calc(100vh - 52px);
+      overflow-y: auto;
+    }
+
+    :global(.nav-js) .nav-links.open {
+      display: grid;
+    }
+
+    :global(.nav-js) .nav-link {
+      display: block;
+      padding: 10px 12px;
+    }
+  }
+
+  @media (max-width: 600px) {
     .nav-link {
       padding: 6px 8px;
       letter-spacing: 1.2px;
       font-size: 9px;
     }
-
-    .wordmark-text {
-      display: none;
-    }
   }
 </style>
+
+<script>
+  // Fold the links behind the Contents button. Runs per page load; the nav
+  // is not persisted across navigations, so no teardown is needed.
+  const nav = document.querySelector<HTMLElement>('.site-nav');
+  const toggle = nav?.querySelector<HTMLButtonElement>('.nav-toggle');
+  const links = nav?.querySelector<HTMLElement>('.nav-links');
+
+  if (nav && toggle && links) {
+    nav.classList.add('nav-js');
+    toggle.hidden = false;
+
+    const setOpen = (open: boolean) => {
+      toggle.setAttribute('aria-expanded', String(open));
+      links.classList.toggle('open', open);
+    };
+
+    toggle.addEventListener('click', () => {
+      setOpen(toggle.getAttribute('aria-expanded') !== 'true');
+    });
+
+    nav.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!nav.contains(event.target as Node)) setOpen(false);
+    });
+
+    // Leaving the folded width closes the panel, so it is not open on return
+    window.matchMedia('(max-width: 1023px)').addEventListener('change', (event) => {
+      if (!event.matches) setOpen(false);
+    });
+  }
+</script>
