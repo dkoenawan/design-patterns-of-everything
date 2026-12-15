@@ -10,6 +10,7 @@ import EventDrivenViz from '../components/EventDrivenViz';
 import PatternCard from '../components/PatternCard.astro';
 import SkillTree from '../components/SkillTree';
 import DomainHazards from '../components/DomainHazards.astro';
+import DomainCaseStudies from '../components/DomainCaseStudies.astro';
 import { domains, patterns } from '../lib/atlas-data';
 import { domainJsonLd } from '../lib/domain-jsonld';
 import { antiPatternsInDomain } from '../lib/anti-patterns';
@@ -358,6 +359,11 @@ const jsonLd = domainJsonLd(Astro.site!, domain, domainPatterns, description);
           />
         ))}
       </Cartouche>
+    </section>
+
+    <!-- ── Case studies applying this domain's patterns ──────── -->
+    <section class="studies-row">
+      <DomainCaseStudies domain={domain} />
     </section>
 
     <!-- ── Known hazards (anti-pattern register) ───────────────── -->

@@ -1,0 +1,122 @@
+---
+// The case studies that apply at least one of this domain's patterns, each
+// with the domain patterns it applied. Derived from case-studies.ts, so a new
+// study or a new "Patterns applied" entry reaches the domain pages unaided.
+import Cartouche from './Cartouche.astro';
+import { patterns, patternPageHref, type Domain } from '../lib/atlas-data';
+import { caseStudies } from '../lib/case-studies';
+
+interface Props {
+  domain: Domain;
+}
+
+const { domain } = Astro.props;
+const domainPatterns = patterns.filter((p) => p.domain === domain.id && p.href);
+const studies = caseStudies
+  .map((study) => ({
+    study,
+    applied: domainPatterns.filter((p) => study.patterns.includes(p.id)),
+  }))
+  .filter(({ applied }) => applied.length > 0);
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+{studies.length > 0 && (
+  <Cartouche label={`Case studies — ${domain.name}`}>
+    <ul class="study-list">
+      {studies.map(({ study, applied }) => (
+        <li>
+          <span class="study-ref">{study.ref}</span>
+          <a href={`${base}/case-studies/${study.slug}/`} class="study-link">{study.title}</a>
+          <p class="study-subtitle">{study.subtitle}</p>
+          <p class="study-applied">
+            Applies{' '}
+            {applied.map((p, i) => (
+              <>
+                {i > 0 && (i === applied.length - 1 ? ' and ' : ', ')}
+                <a href={patternPageHref(p.id)} class="study-pattern">{p.name}</a>
+              </>
+            ))}
+          </p>
+        </li>
+      ))}
+    </ul>
+    <a href={`${base}/case-studies/`} class="study-register-link">All case studies →</a>
+  </Cartouche>
+)}
+
+<style>
+  .study-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .study-list li {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    column-gap: 14px;
+    row-gap: 4px;
+    align-items: baseline;
+  }
+
+  .study-ref {
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  .study-link {
+    font-size: 19px;
+    color: var(--gold);
+    text-decoration: none;
+  }
+
+  .study-link:hover,
+  .study-pattern:hover,
+  .study-register-link:hover {
+    color: var(--gold-bright);
+  }
+
+  .study-subtitle,
+  .study-applied {
+    grid-column: 2;
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink-dim);
+    line-height: 1.55;
+  }
+
+  .study-pattern {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--paper-border);
+    text-underline-offset: 3px;
+  }
+
+  .study-register-link {
+    display: inline-block;
+    margin-top: 22px;
+    font-size: 15px;
+    color: var(--gold);
+    text-decoration: none;
+  }
+
+  @media (max-width: 640px) {
+    .study-list li {
+      grid-template-columns: 1fr;
+    }
+
+    .study-subtitle,
+    .study-applied {
+      grid-column: 1;
+    }
+  }
+</style>
