@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import type { DomainId } from '../lib/atlas-data';
 
 // ── Static skill tree data ────────────────────────────────────────────────────
@@ -86,10 +86,11 @@ interface SkillTreeProps {
 }
 
 export default function SkillTree({ domain }: SkillTreeProps) {
+  // Hooks run before the early return so their order never changes
+  const [active, setActive] = useState<string | null>(null);
   const tree = TREES.find((t) => t.domain === domain);
   if (!tree) return null;
 
-  const [active, setActive] = useState<string | null>(null);
   const { tint, nodes } = tree;
 
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -133,6 +134,27 @@ export default function SkillTree({ domain }: SkillTreeProps) {
     return 0.15;
   }
 
+  function statusOf(n: SkillNode): string {
+    if (n.acquired) return 'Acquired';
+    return unlockable.has(n.id) ? 'Unlockable' : 'Locked';
+  }
+
+  function toggle(id: string) {
+    setActive(active === id ? null : id);
+  }
+
+  // The nodes are SVG <g> elements, so Enter / Space activation that a native
+  // <button> gets for free is wired by hand; Escape clears the selection.
+  function onNodeKeyDown(e: KeyboardEvent<SVGGElement>, id: string) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle(id);
+    } else if (e.key === 'Escape' && active) {
+      e.preventDefault();
+      setActive(null);
+    }
+  }
+
   const svgW = 340;
   const svgH = 280;
 
@@ -142,12 +164,20 @@ export default function SkillTree({ domain }: SkillTreeProps) {
 
   return (
     <div
+      className="skill-tree"
       style={{
         display: 'flex',
         flexDirection: 'column',
         gap: '0',
       }}
     >
+      {/* Keyboard focus ring: shown only for keyboard focus, never on click */}
+      <style>{`
+        .skill-tree .skill-node { outline: none; }
+        .skill-tree .skill-node__focus { opacity: 0; transition: opacity 150ms; }
+        .skill-tree .skill-node:focus-visible .skill-node__focus { opacity: 1; }
+      `}</style>
+
       {/* Progress header */}
       <div
         style={{
@@ -187,10 +217,10 @@ export default function SkillTree({ domain }: SkillTreeProps) {
         width="100%"
         viewBox={`0 0 ${svgW} ${svgH}`}
         style={{ display: 'block', overflow: 'visible', cursor: 'default' }}
-        aria-label="Skill tree visualisation"
-        role="img"
+        role="group"
+        aria-label={`Skill progression, ${acquiredCount} of ${totalCount} acquired. Select a skill to read its note.`}
       >
-        <defs>
+        <defs aria-hidden="true">
           <marker
             id={`arrow-${domain}`}
             markerWidth="5"
@@ -207,7 +237,7 @@ export default function SkillTree({ domain }: SkillTreeProps) {
         {[0, 1, 2].map((tier) => {
           const yStart = tier * (svgH / 3);
           return (
-            <g key={tier}>
+            <g key={tier} aria-hidden="true">
               <rect
                 x={0}
                 y={yStart}
@@ -230,19 +260,21 @@ export default function SkillTree({ domain }: SkillTreeProps) {
         })}
 
         {/* Edges */}
-        {edges.map((e) => (
-          <line
-            key={edgeKey(e.from.id, e.to.id)}
-            x1={toSvg(e.from.x, svgW)}
-            y1={toSvg(e.from.y, svgH) + 18}
-            x2={toSvg(e.to.x, svgW)}
-            y2={toSvg(e.to.y, svgH) - 18}
-            stroke="rgba(212,177,94,0.3)"
-            strokeWidth={1}
-            opacity={edgeOpacity(e)}
-            markerEnd={`url(#arrow-${domain})`}
-          />
-        ))}
+        <g aria-hidden="true">
+          {edges.map((e) => (
+            <line
+              key={edgeKey(e.from.id, e.to.id)}
+              x1={toSvg(e.from.x, svgW)}
+              y1={toSvg(e.from.y, svgH) + 18}
+              x2={toSvg(e.to.x, svgW)}
+              y2={toSvg(e.to.y, svgH) - 18}
+              stroke="rgba(212,177,94,0.3)"
+              strokeWidth={1}
+              opacity={edgeOpacity(e)}
+              markerEnd={`url(#arrow-${domain})`}
+            />
+          ))}
+        </g>
 
         {/* Nodes */}
         {nodes.map((n) => {
@@ -254,12 +286,26 @@ export default function SkillTree({ domain }: SkillTreeProps) {
           return (
             <g
               key={n.id}
-              onClick={() => setActive(isActive ? null : n.id)}
+              className="skill-node"
+              onClick={() => toggle(n.id)}
+              onKeyDown={(e) => onNodeKeyDown(e, n.id)}
               style={{ cursor: 'pointer' }}
               role="button"
-              aria-label={`${n.label} — ${n.acquired ? 'acquired' : 'not yet acquired'}`}
+              tabIndex={0}
+              aria-label={`${n.label} — ${statusOf(n).toLowerCase()}`}
               aria-pressed={isActive}
             >
+              {/* Keyboard focus ring */}
+              <circle
+                className="skill-node__focus"
+                cx={cx}
+                cy={cy}
+                r={r + 9}
+                fill="none"
+                stroke="#f1d98a"
+                strokeWidth={1.2}
+              />
+
               {/* Outer glow for acquired */}
               {n.acquired && (
                 <circle cx={cx} cy={cy} r={r + 8} fill={tint} opacity={0.07} />
@@ -376,7 +422,7 @@ export default function SkillTree({ domain }: SkillTreeProps) {
                   flexShrink: 0,
                 }}
               >
-                {activeNode.acquired ? 'Acquired' : unlockable.has(activeNode.id) ? 'Unlockable' : 'Locked'}
+                {statusOf(activeNode)}
               </span>
             </div>
             <p
