@@ -14,26 +14,36 @@ interface ProfileSheetProps {
 }
 
 // Animated proficiency bar row — fills when first visible via IntersectionObserver.
+// Under prefers-reduced-motion the bar is drawn at its level straight away.
 function ProfBar({ domain, base, delay }: { domain: Domain; base: string; delay: number }) {
   const [filled, setFilled] = useState(false);
+  const [animate, setAnimate] = useState(true);
   const rowRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setAnimate(false);
+      setFilled(true);
+      return;
+    }
     const el = rowRef.current;
     if (!el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const obs = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
           // Stagger per-row fill
-          const t = setTimeout(() => setFilled(true), delay);
+          timer = setTimeout(() => setFilled(true), delay);
           obs.disconnect();
-          return () => clearTimeout(t);
         }
       },
       { threshold: 0.3 }
     );
     obs.observe(el);
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      clearTimeout(timer);
+    };
   }, [delay]);
 
   return (
@@ -41,7 +51,8 @@ function ProfBar({ domain, base, delay }: { domain: Domain; base: string; delay:
       ref={rowRef}
       style={{
         display: 'grid',
-        gridTemplateColumns: '240px 1fr 40px',
+        // The label column gives way first so the bar keeps a usable width on phones.
+        gridTemplateColumns: 'minmax(0, 240px) minmax(48px, 1fr) auto',
         alignItems: 'center',
         gap: '16px',
       }}
@@ -81,7 +92,7 @@ function ProfBar({ domain, base, delay }: { domain: Domain; base: string; delay:
             width: filled ? `${domain.level}%` : '0%',
             background: domain.tint,
             opacity: 0.72,
-            transition: filled ? `width 900ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none',
+            transition: filled && animate ? `width 900ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none',
           }}
         />
       </div>
