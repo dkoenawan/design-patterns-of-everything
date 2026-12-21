@@ -82,10 +82,18 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
             <h2 class="section-heading">The Situation</h2>
             <p>
               A payments platform had grown from an internal tool into a customer-facing
-              API serving hundreds of third-party integrations. The original codebase was
+              API serving 94 third-party integrations. The original codebase was
               a single Express.js monolith: business logic interleaved with SQL queries,
               HTTP handlers directly instantiating database connections, and no meaningful
               test coverage below the integration layer.
+            </p>
+            <p>
+              At its centre sat <code>PaymentService</code>: 4,100 lines and 63 public
+              methods that validated requests, priced fees, wrote ledger rows, called three
+              settlement providers, and formatted webhook payloads. Every endpoint passed
+              through it, so every change to it needed the whole regression suite, and in
+              practice only the two senior engineers would edit it. It was a textbook
+              god object, and most of the migration was the work of taking it apart.
             </p>
             <p>
               Every release required a 2-hour manual regression suite. Onboarding a new
@@ -457,6 +465,40 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
           </div>
 
           <div class="approach-col">
+            <h2 class="section-heading">One Composition Root per Process</h2>
+            <p>
+              In the monolith, handlers built their own dependencies: each request path
+              called <code>new Pool()</code> or imported a module-level client, so no
+              piece of logic could run without a live database. In the new core, every
+              class receives its ports through its constructor and never constructs an
+              adapter itself.
+            </p>
+            <p>
+              Each process (the API server, the webhook dispatcher, the nightly reconciliation job)
+              has a single <code>compose()</code> module that builds the adapters once and
+              hands them inwards. Lifetimes are decided there and nowhere else: the
+              connection pool and provider clients live for the whole process, and the
+              unit of work is created per request. The test suite calls the same
+              function with in-memory adapters. Wiring is plain code rather than a
+              container, so a missing binding fails the type check, not a request.
+            </p>
+
+            <h2 class="section-heading">Settlement Providers as Strategies</h2>
+            <p>
+              Inside <code>PaymentService</code>, settlement was a 600-line
+              <code>switch</code> on the payment rail, with each branch carrying its own
+              retry, timeout and idempotency handling. It was split into one
+              <code>SettlementStrategy</code> per provider behind a single outbound port,
+              selected by a registry keyed on rail and currency. The command handler
+              asks the registry for a strategy and never names a provider.
+            </p>
+            <p>
+              Each strategy passes the same shared contract tests against its provider's
+              sandbox. When a fourth provider was signed in week 11, it shipped as one new
+              class and one registry entry, with no edits to the command handler or the
+              existing three strategies.
+            </p>
+
             <h2 class="section-heading">Testing Architecture</h2>
             <p>
               The domain core — containing all business rules — is pure TypeScript with
@@ -867,6 +909,17 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
 
   .approach-col em {
     color: var(--ink);
+  }
+
+  .prose-main code,
+  .approach-col code {
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 12px;
+    color: var(--tint-backend);
+    background: rgba(212, 154, 122, 0.08);
+    padding: 1px 5px;
+    border: 0.5px solid rgba(212, 154, 122, 0.2);
   }
 
   .viz-frame {
