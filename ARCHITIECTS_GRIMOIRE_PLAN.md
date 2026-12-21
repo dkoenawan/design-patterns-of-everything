@@ -29,7 +29,7 @@ Steps:
 2. Name: `career-portfolio`
 3. Public (required for GitHub Pages)
 4. No README, no .gitignore, no license (we'll add these)
-5. Clone it locally to `/home/su-sentinel/private/career-portfolio`
+5. Clone it locally to `<repos>/career-portfolio`
 
 **Note**: "Architect's Grimoire" is the internal development name only. The actual site uses professional terminology throughout.
 
