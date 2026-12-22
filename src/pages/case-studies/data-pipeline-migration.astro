@@ -460,6 +460,45 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
               that exercises the affected schema constraints.
             </p>
 
+            <h2 class="section-heading">Batch by Default, Streaming Where It Pays</h2>
+            <p>
+              The monolith ran every source on one nightly schedule, and the first
+              proposal was to move all of them to streaming. Instead, each source
+              was given a freshness target agreed with the team that reads it. All
+              but one fed daily or hourly reports (CRM exports, billing snapshots,
+              reference data), so they stayed batch. The exception was the product
+              event stream behind the in-app usage dashboard, where customers check
+              their consumption against plan limits and expect figures no more than
+              five minutes old.
+            </p>
+            <p>
+              Both modes run the same Spark query over the Bronze table, through
+              the same pure Silver functions and the same schema gate, so each
+              source has one contract and not one per execution mode. Only the
+              trigger differs. Batch sources run with <code>availableNow=True</code>,
+              started by the scheduler when a source lands: each run processes
+              everything since its checkpoint and then releases its compute. The
+              event stream runs on a one-minute <code>processingTime</code> trigger.
+              Moving a source between the two is a one-line change that keeps its
+              checkpoint, and no source has needed it yet.
+            </p>
+            <p>
+              Streaming brought problems that batch never had. Mobile clients
+              buffer events while offline, and measured lateness reached seven
+              minutes at the 99th percentile, so the watermark was set to ten. A
+              ten-minute watermark cannot serve a five-minute target, so the
+              stream writes two tables: the dashboard reads a running total written
+              in update mode and revised as late events arrive, while billing reads
+              an hourly table written in append mode, where each hour is final once
+              the watermark passes it. A device with a wrong clock could push the
+              watermark forward, so the gate quarantines events stamped more than
+              five minutes ahead of processing time. Writes go through
+              <code>foreachBatch</code> with Delta's <code>txnAppId</code> and
+              <code>txnVersion</code>, so a micro-batch retried after a restart
+              does not count usage twice. Because the other sources stayed on
+              scheduled triggers, the team of three runs one always-on job, not forty.
+            </p>
+
             <h2 class="section-heading">Observability First</h2>
             <p>
               Each layer emits structured log events with a batch ID, row counts,
@@ -968,6 +1007,16 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
     letter-spacing: 2px;
     text-transform: uppercase;
     color: var(--ink-faint);
+  }
+
+  .approach-col code {
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 12px;
+    color: var(--tint-data);
+    background: rgba(158, 196, 138, 0.08);
+    padding: 1px 5px;
+    border: 0.5px solid rgba(158, 196, 138, 0.2);
   }
 
   @media (max-width: 640px) {
