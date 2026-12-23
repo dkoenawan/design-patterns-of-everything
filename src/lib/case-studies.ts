@@ -40,7 +40,7 @@ export const caseStudies: CaseStudyLink[] = [
     ref: 'INFRA-01',
     title: 'Infrastructure Platform Migration',
     subtitle: 'Infrastructure as Code & Container Orchestration at Scale',
-    patterns: ['infrastructure-as-code', 'docker-port-mapping', 'multi-database-orchestration'],
+    patterns: ['infrastructure-as-code', 'docker-port-mapping', 'multi-database-orchestration', 'progressive-delivery'],
     resolves: ['snowflake-server'],
   },
   {
@@ -48,7 +48,7 @@ export const caseStudies: CaseStudyLink[] = [
     ref: 'FE-01',
     title: 'Micro-Frontend Migration',
     subtitle: 'Component Composition & Module Federation at Scale',
-    patterns: ['micro-frontend-architecture', 'component-composition', 'state-management-patterns'],
+    patterns: ['micro-frontend-architecture', 'component-composition', 'state-management-patterns', 'progressive-delivery'],
     resolves: ['prop-drilling'],
   },
 ];

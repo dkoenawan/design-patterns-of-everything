@@ -1,0 +1,352 @@
+---
+title: "Progressive Delivery"
+domain: infrastructure
+complexity: advanced
+tags: [canary, blue-green, progressive-delivery, argo-rollouts, traffic-shifting, rollback, expand-contract]
+summary: "Separate deploying a version from releasing it: run the new build beside the old one, move traffic to it in measured steps, and roll back by moving traffic, not by redeploying"
+draft: false
+---
+
+import SandpackPlayground from '../../../src/components/SandpackPlayground'
+
+## Summary
+
+Progressive Delivery treats *deploy* and *release* as two separate events. A new version is deployed next to the version already serving users, and it receives no traffic at first. Traffic then moves to it in steps, either all at once after verification (blue-green) or in growing percentages (canary). Before each step the new version's error rate and latency are checked against the old version's. If a check fails, traffic goes back to the old version, which is still running. A defect then reaches a small share of users for a few minutes. Without the pattern it reaches all users and stays live until a redeploy finishes.
+
+## Problem
+
+In a typical deploy, the new build replaces every instance, and the release is finished when the rollout ends.
+
+- Every defect the test suite missed reaches 100% of users at the same moment. Some defects appear only under production traffic, data and dependencies, so no test environment can rule them out.
+- Detection depends on a dashboard alert and a person reading it. The defect is live for the whole alert window, and then for the time it takes someone to decide what to do.
+- Rollback is another deploy. The team has to find the previous image, push it through the pipeline and wait for instances to restart, all during an incident.
+- Deploys are risky, so teams batch changes into larger and less frequent releases. Each release then carries more change and is harder to diagnose when it fails.
+
+## Solution
+
+Run two versions at once and put a routing layer in front of them that can split traffic by weight. The deployment pipeline places the new version behind that layer with a weight of zero. A release controller then raises the weight one step at a time. At each step it measures the new version and decides whether to continue, pause or abort.
+
+```
+                    ┌──────────── router (weights) ────────────┐
+   users ──────────►│  stable 95%                 canary 5%    │
+                    └──────┬────────────────────────────┬──────┘
+                           ▼                            ▼
+                     v1.42 (stable)               v1.43 (canary)
+                           │                            │
+                           └──── metrics ──► analysis ◄─┘
+                                                │
+                     pass: next weight · fail: weight 0, keep stable
+```
+
+On Kubernetes, Argo Rollouts and Flagger implement this as a controller. The Argo Rollouts `Rollout` below replaces a `Deployment`. It sets traffic weights through the NGINX ingress, waits between steps, and runs an analysis in the background from the first step onward:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: checkout
+spec:
+  replicas: 10
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      containers:
+        - name: checkout
+          image: registry.example.com/checkout:1.43.0
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 8080
+  strategy:
+    canary:
+      stableService: checkout-stable
+      canaryService: checkout-canary
+      trafficRouting:
+        nginx:
+          stableIngress: checkout
+      analysis:
+        templates:
+          - templateName: error-rate
+        startingStep: 1
+        args:
+          - name: service
+            value: checkout-canary
+      steps:
+        - setWeight: 5
+        - pause: { duration: 10m }
+        - setWeight: 25
+        - pause: { duration: 10m }
+        - setWeight: 50
+        - pause: { duration: 10m }
+```
+
+The analysis is a separate resource, so several services can share it. Here, more than two failed measurements abort the rollout, and the controller sets the canary weight back to zero:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: error-rate
+spec:
+  args:
+    - name: service
+  metrics:
+    - name: error-rate
+      interval: 1m
+      failureLimit: 2
+      successCondition: result[0] < 0.01
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring:9090
+          query: |
+            sum(rate(http_requests_total{service="{{args.service}}", code=~"5.."}[2m]))
+            /
+            sum(rate(http_requests_total{service="{{args.service}}"}[2m]))
+```
+
+Three properties make this work. The old version keeps running until the new one has taken all traffic, so a rollback only changes routing. Each step has an explicit pass condition, written down before the release. And the decision to continue is made by the controller, so it does not depend on someone watching a graph.
+
+### Blue-green or canary: choose by what you can afford to duplicate
+
+Both strategies separate deploy from release. They differ in how traffic moves and what they cost while running.
+
+| | Blue-green | Canary |
+|---|---|---|
+| Traffic movement | All at once, after the idle version is verified | In weighted steps (5% → 25% → 50% → 100%) |
+| Capacity during release | Two full fleets | Stable fleet plus a small canary |
+| What it catches | Defects visible in smoke tests and synthetic checks on the idle version | Defects that only show under real traffic, judged on a sample |
+| Users exposed to a defect | All of them, until rollback | The current weight's share |
+| Rollback | Switch back to the previous fleet, if it is still up | Set the canary weight to zero |
+| Needs | A switchable router; no weighted routing | Weighted routing and per-version metrics |
+
+Blue-green suits services with low traffic, where a 5% canary would see too few requests to judge, and releases that must change everything at once, such as a protocol version both sides need to agree on. Keep the old fleet running for a while after the switch. In Argo Rollouts, `scaleDownDelaySeconds` sets this, and its 30-second default is shorter than most defects take to show up. Canary suits services with enough traffic for a small share to be a meaningful sample. It costs less capacity and limits how many users a defect reaches. Many teams use both: a blue-green style smoke test against the idle version with no user traffic, then canary steps.
+
+### Gate each step on a comparison, not on a threshold alone
+
+A fixed threshold such as "error rate below 1%" misses regressions on a service that normally runs at 0.1%: a version that is ten times worse still passes. Compare the canary with the stable version over the same time window, and fail the step when the difference is larger than an agreed margin. Both groups then see the same time of day, the same downstream outages and the same traffic mix, so the difference comes from the code.
+
+- **Compare like with like.** Long-running stable instances have warm caches and settled JIT compilation, and a freshly started canary does not. Spinnaker's Kayenta compares the canary with a *baseline*: new instances of the stable version, started at the same time and at the same size. It then applies a statistical test (Mann-Whitney U) to each metric, so differences that are only noise do not fail the release.
+- **Require a minimum sample.** At 5% weight on a low-traffic service, a canary can serve forty requests in ten minutes. None of them failing proves nothing. Make the step's pass condition include a request count, and lengthen the step or raise the first weight rather than pass on too little data. Decide also what happens when the query returns no data at all. An empty result should pause the release, not count as a pass.
+- **Measure what users experience.** Use error rate and tail latency (p99) per version, plus one or two business signals that a broken code path would move, such as checkout completions or login successes. CPU and memory belong in the analysis only as secondary signals; a version can return wrong answers using normal amounts of both.
+- **Pin users when the change is visible.** With per-request weights, a user can see the new interface on one page and the old one on the next. Route by a stable hash of the user or session id, or by header in a service mesh, so each user stays on one version for the whole release.
+
+### Keep both versions compatible with the same data
+
+During a canary, both versions read and write the same database, cache and queues at the same time. After a rollback, the old version reads data that the new version wrote. A release that changes a schema or message format in a single step breaks one of the two versions.
+
+Split such changes with **expand and contract**:
+
+1. **Expand.** Add the new column, table or message field in a way the running version ignores, such as a nullable column with no constraint the old code would violate. Release this on its own.
+2. **Migrate.** Release code that writes both the old and the new shape and reads the old one. Backfill existing rows. Then release code that reads the new shape. Each of these is a normal canary, and any of them can be rolled back.
+3. **Contract.** When no running or rollback-target version reads the old shape, drop it in a separate release.
+
+The same rule applies to messages and caches. A consumer on the old version must be able to read events the new version published, and cache entries written by one version must be readable by the other, or the cache keys must include the version. Database migrations that run automatically as part of the deploy break this rule by changing the schema before any step's analysis has run. Run them as their own reviewed release instead.
+
+### Choose the traffic-splitting layer deliberately
+
+Where the weights are applied decides how precise they are and how fast a rollback takes effect.
+
+| Layer | Precision | Rollback speed | Notes |
+|---|---|---|---|
+| DNS weighted records | Coarse; per resolver, not per request | TTL plus client caching | Some clients and resolvers cache longer than the TTL, so a rollback reaches them late. Suitable between regions or platforms, as in a data-centre migration |
+| Load balancer or ingress weights | Per request | Seconds | NGINX ingress canary annotations, AWS ALB weighted target groups. The usual choice for HTTP services |
+| Service mesh | Per request, plus header and cookie matching | Seconds | Istio or Linkerd route by user, header or cohort, and also split traffic between internal services, not only at the edge |
+| Replica ratio | Approximate; 1 of 10 pods ≈ 10% | Pod scheduling time | What a plain Kubernetes rollout gives without a router. Weights below one pod's share are impossible |
+
+The case studies on this site used weighted DNS because they moved traffic between whole platforms. Within one cluster, ingress or mesh weights give finer steps and faster rollback.
+
+### Roll back by routing, and make it the default outcome
+
+Make rollback the outcome when anything is uncertain. If an analysis cannot reach the metrics backend, the step should pause or abort, not pass. Keep the previous version's instances running and its image referenced until the new version has served all traffic for at least one full traffic cycle. Rollback then needs no build, no registry pull and no pipeline run. Test it: abort a healthy canary in staging on purpose, and check that traffic returns within the time you expect.
+
+Feature flags complement this. A canary checks a whole build, and a flag controls one feature inside a build. Deploy code with new features switched off, release the build with a canary, and then switch features on for a share of users. A misbehaving feature can then be switched off without rolling back the build.
+
+## Live Playground
+
+Run the two files below. `before.ts` releases a version with a defect on one code path to every instance at once: the defect is live through the alert window and the redeploy, and 1,235 requests fail. `after.ts` releases the same version as a canary. The 5% step compares it with stable traffic in the same window, finds an excess error rate, and returns all traffic to the stable version after 15 failed requests. It then releases the fixed version, which passes every step and is promoted. The random numbers are seeded, so every run prints the same output. Change `maxExcess`, `minSample` or the step weights to see how they affect what gets through.
+
+<SandpackPlayground
+  client:only="react"
+  title="Live example · Progressive Delivery"
+  entry="/after.ts"
+  files={{
+    "/before.ts": `// ── Before: deploy and release in one step ────────────────
+// The new build replaces every instance at once, so deploying
+// IS releasing. A defect reaches every user at the same moment,
+// and it stays live until someone notices and redeploys.
+
+interface Version {
+  name: string;
+  errorRate: number; // share of requests that fail
+}
+
+// Seeded pseudo-random numbers, so every run prints the same output.
+function rng(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+const stable: Version = { name: 'v1.42', errorRate: 0.002 };
+const next: Version = { name: 'v1.43', errorRate: 0.03 }; // one broken code path
+
+const requestsPerMinute = 2000;
+const minutesToNotice = 12; // alert window, then a person reads the graph
+const minutesToRollBack = 9; // find, rebuild and redeploy the old image
+
+const random = rng(42);
+let live = stable;
+
+function serve(minutes: number): number {
+  let errors = 0;
+  for (let i = 0; i < minutes * requestsPerMinute; i++) {
+    if (random() < live.errorRate) errors++;
+  }
+  return errors;
+}
+
+console.log('Deploying ' + next.name + ' to every instance');
+live = next;
+
+const unnoticed = serve(minutesToNotice);
+console.log('Minutes 0-' + minutesToNotice + ': ' + unnoticed + ' failed requests, 100% of users exposed');
+
+console.log('Alert fires. Rolling back means redeploying ' + stable.name);
+const rollingBack = serve(minutesToRollBack);
+console.log('Minutes ' + minutesToNotice + '-' + (minutesToNotice + minutesToRollBack) + ': ' + rollingBack + ' more while the old image rolls out');
+
+live = stable;
+console.log('');
+console.log('Requests failed while ' + next.name + ' was live: ' + (unnoticed + rollingBack));
+`,
+    "/after.ts": `// ── After: deploy dark, release in weighted steps ─────────
+// The new version runs beside the stable one and starts with
+// no traffic. Traffic moves in steps, and each step must pass
+// an analysis that compares the canary with stable traffic in
+// the same window. A failed step sends every request back to
+// stable: a routing change, not a redeploy.
+
+interface Version {
+  name: string;
+  errorRate: number; // share of requests that fail
+}
+
+interface Step {
+  weight: number; // % of traffic sent to the canary
+  minutes: number;
+}
+
+interface Tally {
+  requests: number;
+  errors: number;
+}
+
+// Seeded pseudo-random numbers, so every run prints the same output.
+function rng(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+const steps: Step[] = [
+  { weight: 5, minutes: 5 },
+  { weight: 25, minutes: 5 },
+  { weight: 50, minutes: 5 },
+];
+
+const requestsPerMinute = 2000;
+const minSample = 300; // fewer canary requests than this proves nothing
+const maxExcess = 0.005; // canary may exceed stable by 0.5 percentage points
+
+const rate = (t: Tally): number => (t.requests === 0 ? 0 : t.errors / t.requests);
+const pct = (x: number): string => (x * 100).toFixed(2) + '%';
+const pad = (s: string, n: number): string => (s + '      ').slice(0, n);
+
+function release(stable: Version, canary: Version, seed: number): void {
+  const random = rng(seed);
+  let canaryFailures = 0;
+  console.log('Releasing ' + canary.name + ' beside ' + stable.name);
+
+  for (const step of steps) {
+    const toCanary: Tally = { requests: 0, errors: 0 };
+    const toStable: Tally = { requests: 0, errors: 0 };
+
+    for (let i = 0; i < step.minutes * requestsPerMinute; i++) {
+      const routed = random() * 100 < step.weight;
+      const tally = routed ? toCanary : toStable;
+      tally.requests++;
+      if (random() < (routed ? canary : stable).errorRate) tally.errors++;
+    }
+    canaryFailures += toCanary.errors;
+
+    const excess = rate(toCanary) - rate(toStable);
+    const verdict =
+      toCanary.requests < minSample ? 'inconclusive' : excess > maxExcess ? 'fail' : 'pass';
+
+    console.log(
+      '  ' + pad(step.weight + '%', 4) +
+        ' canary ' + pct(rate(toCanary)) + ' of ' + pad(String(toCanary.requests), 5) +
+        ' | stable ' + pct(rate(toStable)) + ' -> ' + verdict,
+    );
+
+    if (verdict !== 'pass') {
+      console.log('  Aborted: 100% of traffic back on ' + stable.name + ' (' + verdict + ')');
+      console.log('  Requests failed by the canary: ' + canaryFailures);
+      return;
+    }
+  }
+
+  console.log('  100% -> promoted; ' + canary.name + ' is now stable');
+  console.log('  Requests failed by the canary: ' + canaryFailures);
+}
+
+const stable: Version = { name: 'v1.42', errorRate: 0.002 };
+
+release(stable, { name: 'v1.43', errorRate: 0.03 }, 7); // the same defect as before.ts
+console.log('');
+release(stable, { name: 'v1.43.1', errorRate: 0.002 }, 11); // the fix
+`,
+  }}
+/>
+
+## When to Use
+
+- Services where a defect reaching every user at once is costly: payments, checkout, authentication, public APIs
+- Teams deploying often, where a failure in one of many small releases must stay small
+- Changes that can only be judged under production traffic: performance work, new dependencies, configuration with many paths
+- Platform or region migrations, where traffic moves between whole environments by weighted DNS (as in the infrastructure and micro-frontend case studies)
+
+**Avoid when:**
+
+- The service has so little traffic that no canary step would reach a meaningful sample; use blue-green with synthetic checks instead
+- The change cannot run beside the old version, such as a single-writer job or a breaking schema change; split it with expand and contract first
+- There are no per-version metrics yet; without them a canary only delays the release
+
+## Trade-offs
+
+| Benefit | Cost |
+|---|---|
+| A defect reaches only the current step's share of users | Releases take longer: each step waits for enough data |
+| Rollback is a routing change that takes seconds | Two versions must run against the same data, which constrains schema and message changes |
+| The decision to continue is automated and repeatable | Analysis templates, thresholds and sample sizes need tuning per service |
+| Smaller, more frequent releases become safe | Needs a router that supports weights, plus per-version metrics |
+| Blue-green verifies a full fleet before any user reaches it | Blue-green doubles capacity during the release |
+| Comparing with a baseline catches regressions that fixed thresholds miss | Low-traffic services produce noisy comparisons and need longer steps |
+
+## Related Patterns
+
+- [Infrastructure as Code](./infrastructure-as-code.mdx) — the `Rollout`, the analysis templates and the routing rules are declared and reviewed like any other infrastructure; a release is a change to version-controlled state
+- [Micro-Frontend Architecture](../frontend/micro-frontend-architecture.mdx) — a shell that resolves remotes from a manifest can choose the entry URL per user, which is a canary at the frontend's composition layer
+- [Schema-Driven Validation](../data-pipeline/schema-driven-validation.mdx) — the compatibility rules for versioned data contracts are the same ones expand and contract applies to a database during a release
+- [Multi-Database Orchestration](./multi-database-orchestration.mdx) — schema changes on each store must be released ahead of, and separately from, the code that depends on them
