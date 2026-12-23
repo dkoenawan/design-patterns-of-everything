@@ -169,6 +169,66 @@ export const antiPatterns: AntiPattern[] = [
     tint: 'var(--gold)',
     remedies: ['composition-over-inheritance', 'single-responsibility'],
   },
+  {
+    id: 'hard-wired-dependencies',
+    name: 'Hard-Wired Dependencies',
+    domain: 'BE',
+    domainLabel: 'Backend',
+    severity: 3,
+    symptom:
+      'Business classes construct their own collaborators: a service calls new PostgresOrderRepository() in its constructor, reaches for a global client, or asks a static service locator for whatever it needs. The dependency graph exists only inside method bodies.',
+    consequence:
+      'Nothing can be tested without the real database, mail server, or clock, so tests are slow, flaky, or skipped. Swapping an implementation (a new payment provider, an in-memory store for local runs) means editing every class that names the old one. What a class needs cannot be read from its signature.',
+    mitigation:
+      'Use Dependency Injection: declare collaborators as constructor parameters typed by interfaces, and build the object graph once in a composition root at the entry point. Hexagonal Architecture gives those interfaces a home — the core owns the ports, and only the outer adapters know which concrete technology sits behind them.',
+    tint: 'var(--tint-backend)',
+    remedies: ['dependency-injection', 'hexagonal-architecture'],
+  },
+  {
+    id: 'non-idempotent-pipeline-runs',
+    name: 'Non-Idempotent Pipeline Runs',
+    domain: 'DP',
+    domainLabel: 'Data Pipeline',
+    severity: 4,
+    symptom:
+      'Running a job twice for the same date gives a different result from running it once. Loads append rather than replace their partition, transforms read the wall clock or the latest state of a mutable table, and a retried task writes its output a second time.',
+    consequence:
+      'Every retry, backfill, or late rerun is a data-quality incident. Totals double after an orchestrator retry, and nobody can rebuild last quarter\'s figures because the inputs the job read at the time no longer exist. Teams stop rerunning failed jobs and start patching tables by hand.',
+    mitigation:
+      'Make every run a function of its declared inputs. Write transforms as pure functions that take the run\'s logical date and parameters rather than reading the clock, and have each run overwrite exactly the partition it owns. Medallion Architecture keeps an append-only Bronze layer, so Silver and Gold can always be rebuilt deterministically from the raw data that was actually received.',
+    tint: 'var(--tint-data)',
+    remedies: ['pure-functions', 'medallion-architecture'],
+  },
+  {
+    id: 'shared-database-instance',
+    name: 'Shared Database Instance',
+    domain: 'INFRA',
+    domainLabel: 'Infrastructure',
+    severity: 3,
+    symptom:
+      'Several applications share one database server, often one database, on the default port. Each team runs its migrations against the same instance, and a local stack only starts if nothing else is already bound to 5432.',
+    consequence:
+      'One application\'s heavy query or runaway migration degrades all the others. Upgrades, restores, and tuning have to be negotiated across every team at once, and cross-application joins become hidden dependencies that block any later split. On a developer machine, two projects cannot run side by side.',
+    mitigation:
+      'Give each application its own instance with its own credentials, volume, and resource limits, managed together through Multi-Database Orchestration so the operational cost stays low. Use Docker Port Mapping to publish each instance on a distinct host port bound to loopback, so instances coexist on one host without colliding.',
+    tint: 'var(--tint-infra)',
+    remedies: ['multi-database-orchestration', 'docker-port-mapping'],
+  },
+  {
+    id: 'frontend-release-train',
+    name: 'Frontend Release Train',
+    domain: 'FE',
+    domainLabel: 'Frontend',
+    severity: 3,
+    symptom:
+      'Every team\'s UI ships in one bundle on one schedule. A change to the checkout page waits for the search team\'s regression fix, and a failing test anywhere in the repository blocks every release.',
+    consequence:
+      'Lead time is set by the slowest team rather than by the change. Releases grow larger and riskier because they batch weeks of unrelated work, and rollbacks undo features that were not at fault. Teams start working around the shared pipeline instead of improving it.',
+    mitigation:
+      'First make the monolith modular: build features from small parts with Component Composition and enforce module boundaries in the build. When independent release cadence is the real bottleneck, adopt Micro-Frontend Architecture along business capabilities, so each team owns a route end to end and deploys it on its own schedule.',
+    tint: 'var(--tint-frontend)',
+    remedies: ['component-composition', 'micro-frontend-architecture'],
+  },
 ];
 
 export const severityLabel = ['', 'Minor', 'Low', 'Moderate', 'High', 'Critical'] as const;
