@@ -1,11 +1,28 @@
 ---
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
-const domainLinks = [
-  { href: `${base}/frontend`, label: 'Frontalia' },
-  { href: `${base}/backend`, label: 'Backendis Major' },
-  { href: `${base}/data`, label: 'Pipea Vallis' },
-  { href: `${base}/infra`, label: 'Infrastructura' },
+// Trailing slashes match each page's canonical URL, so no link takes a redirect.
+const columns = [
+  {
+    heading: 'Domains',
+    label: 'Domain navigation',
+    links: [
+      { href: `${base}/frontend/`, label: 'Frontalia' },
+      { href: `${base}/backend/`, label: 'Backendis Major' },
+      { href: `${base}/data/`, label: 'Pipea Vallis' },
+      { href: `${base}/infra/`, label: 'Infrastructura' },
+    ],
+  },
+  {
+    heading: 'Reference',
+    label: 'Reference navigation',
+    links: [
+      { href: `${base}/patterns-catalog/`, label: 'Patterns' },
+      { href: `${base}/case-studies/`, label: 'Case studies' },
+      { href: `${base}/anti-patterns/`, label: 'Anti-patterns' },
+      { href: `${base}/about/`, label: 'About' },
+    ],
+  },
 ];
 
 const year = new Date().getFullYear();
@@ -24,14 +41,16 @@ const year = new Date().getFullYear();
       </p>
     </div>
 
-    <nav class="footer-nav" aria-label="Domain navigation">
-      <p class="footer-nav-heading">Domains</p>
-      <ul role="list">
-        {domainLinks.map((link) => (
-          <li><a href={link.href}>{link.label}</a></li>
-        ))}
-      </ul>
-    </nav>
+    {columns.map((column) => (
+      <nav class="footer-nav" aria-label={column.label}>
+        <p class="footer-nav-heading">{column.heading}</p>
+        <ul role="list">
+          {column.links.map((link) => (
+            <li><a href={link.href}>{link.label}</a></li>
+          ))}
+        </ul>
+      </nav>
+    ))}
 
   </div>
 
@@ -58,8 +77,8 @@ const year = new Date().getFullYear();
     margin: 0 auto;
     padding: 48px clamp(28px, 5vw, 64px) 36px;
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 48px;
+    grid-template-columns: 1fr auto auto;
+    gap: 48px 64px;
     align-items: start;
   }
 
@@ -162,8 +181,12 @@ const year = new Date().getFullYear();
 
   @media (max-width: 600px) {
     .footer-inner {
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr 1fr;
       gap: 32px;
+    }
+
+    .footer-brand {
+      grid-column: 1 / -1;
     }
 
     .footer-base {
