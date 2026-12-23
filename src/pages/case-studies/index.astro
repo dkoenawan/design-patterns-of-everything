@@ -2,6 +2,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AtlasBackdrop from '../../components/AtlasBackdrop';
 import Cartouche from '../../components/Cartouche.astro';
+import { patterns, patternPageHref } from '../../lib/atlas-data';
+import { caseStudies } from '../../lib/case-studies';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -42,7 +44,7 @@ const studies: CaseStudy[] = [
     domainLabel: 'Data Pipeline',
     domainHref: `${base}/data`,
     slug: 'data-pipeline-migration',
-    context: 'E-commerce analytics · 40M events/day · 3 downstream consumers',
+    context: 'SaaS analytics platform · 40+ data sources · ~800 GB ingested daily',
     outcome: 'ETL monolith → observable contract-tested platform · 94% failure reduction',
     tint: 'var(--tint-data)',
     plate: 'Plate iv-B',
@@ -74,6 +76,11 @@ const studies: CaseStudy[] = [
     plate: 'Plate ii-A',
   },
 ];
+
+const appliedPatterns = (slug: string) =>
+  caseStudies
+    .find((s) => s.slug === slug)!
+    .patterns.map((id) => ({ name: patterns.find((p) => p.id === id)!.name, href: patternPageHref(id) }));
 
 const description =
   'Four architecture case studies spanning Backend, Data Pipeline, Infrastructure, and Frontend domains — real problems, chosen patterns, and measured outcomes.';
@@ -186,6 +193,14 @@ const jsonLd = {
                 <div class="entry-row">
                   <span class="row-label">Outcome</span>
                   <span class="row-value row-value--outcome">{s.outcome}</span>
+                </div>
+                <div class="entry-row">
+                  <span class="row-label">Patterns</span>
+                  <ul class="row-patterns">
+                    {appliedPatterns(s.slug).map((p) => (
+                      <li><a href={p.href} class="row-pattern-link">{p.name}</a></li>
+                    ))}
+                  </ul>
                 </div>
               </div>
 
@@ -447,6 +462,29 @@ const jsonLd = {
 
   .row-value--outcome {
     color: var(--ink);
+  }
+
+  .row-patterns {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+  }
+
+  .row-pattern-link {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 15px;
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 0.5px solid var(--paper-border);
+    transition: color 150ms, border-color 150ms;
+  }
+
+  .row-pattern-link:hover {
+    color: var(--gold-bright);
+    border-bottom-color: var(--gold-bright);
   }
 
   .entry-footer {
