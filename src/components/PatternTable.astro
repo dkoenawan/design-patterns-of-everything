@@ -1,0 +1,25 @@
+---
+// Replaces `table` inside rendered pattern MDX. Comparison tables with three or
+// four columns are wider than a phone screen, and a bare table cannot scroll on
+// its own, so the whole page scrolled sideways. The wrapper scrolls instead; it
+// is focusable so keyboard users can scroll it, and labelled so screen readers
+// announce what the focus stop is.
+const props = Astro.props as Record<string, unknown>;
+---
+
+<div class="table-scroll" role="region" aria-label="Comparison table" tabindex="0">
+  <table {...props}><slot /></table>
+</div>
+
+<style>
+  .table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    margin: 0 0 24px;
+  }
+
+  .table-scroll:focus-visible {
+    outline: 1px solid var(--gold);
+    outline-offset: 2px;
+  }
+</style>

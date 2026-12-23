@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AtlasBackdrop from '../../components/AtlasBackdrop';
 import Cartouche from '../../components/Cartouche.astro';
 import PatternLink from '../../components/PatternLink.astro';
+import PatternTable from '../../components/PatternTable.astro';
 import { domains, patterns, connectedPatterns, patternPageHref, type Pattern } from '../../lib/atlas-data';
 import { caseStudiesApplying } from '../../lib/case-studies';
 import { antiPatternsRemediedBy, antiPatternRef } from '../../lib/anti-patterns';
@@ -145,7 +146,7 @@ const jsonLd = {
 
     <!-- ── MDX body ────────────────────────────────────────────── -->
     <article class="pattern-body">
-      <Content components={{ a: PatternLink }} />
+      <Content components={{ a: PatternLink, table: PatternTable }} />
     </article>
 
     <!-- ── Neighbouring stars joined by a charted line on the atlas ── -->
@@ -337,6 +338,8 @@ const jsonLd = {
     color: var(--gold-bright);
     background: rgba(212, 177, 94, 0.08);
     padding: 1px 5px;
+    /* Long identifiers in prose may break rather than widen the page; break-word (not anywhere) leaves table column widths alone, so table cells scroll instead */
+    overflow-wrap: break-word;
   }
 
   .pattern-body :global(pre) {
@@ -367,7 +370,7 @@ const jsonLd = {
   .pattern-body :global(table) {
     width: 100%;
     border-collapse: collapse;
-    margin: 0 0 24px;
+    margin: 0;
     font-size: 15px;
   }
 
