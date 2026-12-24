@@ -166,7 +166,8 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
           <p class="diagram-caption">
             Left: original state — heterogeneous VMs, no declared configuration, manual
             deployments. Right: target state — immutable images built from source, Terraform
-            managing all cloud resources, Kubernetes orchestrating workloads declaratively.
+            managing all cloud resources, Kubernetes orchestrating workloads declaratively,
+            and a managed database for each service in place of the shared host.
           </p>
         </div>
 
@@ -285,7 +286,7 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
               viewBox="0 0 340 380"
               xmlns="http://www.w3.org/2000/svg"
               role="img"
-              aria-label="After: Terraform declares cloud resources, CI builds immutable images, Kubernetes runs identical pods from those images"
+              aria-label="After: Terraform declares cloud resources, CI builds immutable images, Kubernetes runs identical pods from those images, and each service has its own managed database"
             >
               <rect width="340" height="380" fill="rgba(10,14,26,0.0)" />
 
@@ -368,10 +369,10 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
                 fill="rgba(90,79,51,0.2)" stroke="rgba(212,177,94,0.35)" stroke-width="0.5" />
               <text x="170" y="310" text-anchor="middle"
                 font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="1.5"
-                fill="rgba(212,177,94,0.7)">MANAGED DB</text>
+                fill="rgba(212,177,94,0.7)">MANAGED DBs</text>
               <text x="170" y="325" text-anchor="middle"
                 font-family="JetBrains Mono, monospace" font-size="7" letter-spacing="1"
-                fill="rgba(212,177,94,0.4)">RDS · declared in Terraform</text>
+                fill="rgba(212,177,94,0.4)">one RDS instance per service</text>
 
               <defs>
                 <marker id="arrowPurple" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
@@ -454,10 +455,39 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
               without paging anyone.
             </p>
 
+            <h2 class="section-heading">One Database per Service</h2>
+            <p>
+              Containers alone would have left all fourteen services on one database host,
+              where a heavy query in one could still slow the rest. Each service was given
+              its own managed instance, declared in Terraform with its own credentials,
+              sizing and backup schedule. Queries that joined another service's tables
+              had to be found first and replaced with calls to the service that owned
+              the data.
+            </p>
+            <p>
+              A service's database never moved while its traffic was shifting. The VMs and
+              the pods had to write to the same database, or a DNS rollback would have lost
+              orders. Data moved first: logical replication filled the new instance while
+              the old one stayed live. Then the connection pooler held new queries for a
+              few seconds while replication caught up and sequences were advanced, and
+              released them against the new instance. Callers saw a short delay, not
+              an error.
+            </p>
+            <p>
+              Local and staging environments kept the same shape at lower cost. A Compose
+              file ran one PostgreSQL container per service, each with its own volume,
+              network, health check and memory limit. Every container listened on 5432
+              internally and was published on its own loopback host port. Only the
+              injected <code>DATABASE_URL</code> differed from production, so the same
+              image ran in both.
+            </p>
+
             <h2 class="section-heading">Horizontal Pod Autoscaling</h2>
             <p>
               HPA was configured for each stateless service with CPU-based scaling and a
-              minimum replica count of 2. Q4 peak — the original forcing function for
+              minimum replica count of 2. Every new replica also opens database connections,
+              so each service's maximum replica count was set together with its pooler's
+              connection limit. Q4 peak — the original forcing function for
               this project — arrived eight weeks after the migration completed.
               Traffic peaked at 8× baseline. The platform scaled automatically; no engineer
               intervention was required. The incident that had taken four hours to resolve
