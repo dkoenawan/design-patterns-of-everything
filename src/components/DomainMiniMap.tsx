@@ -1,4 +1,4 @@
-import { domains, patterns, connections, type DomainId } from '../lib/atlas-data';
+import { domains, patterns, connections, patternPageHref, type DomainId } from '../lib/atlas-data';
 
 const DOMAIN_TINTS: Record<DomainId, string> = {
   frontend: '#7aa3d4',
@@ -14,6 +14,16 @@ const PLATE_NUMS: Record<DomainId, string> = {
   infra:    'iv',
 };
 
+// Hover and focus follow the atlas: a colour change to --gold-bright, never a
+// fill. The ring replaces the browser outline, which boxes the whole label.
+const STAR_LINK_CSS = `
+  .minimap-star text { fill: var(--ink); opacity: 0.75; transition: fill 150ms; }
+  .minimap-star:hover text, .minimap-star:focus-visible text { fill: var(--gold-bright); opacity: 1; }
+  .minimap-star:focus-visible { outline: none; }
+  .minimap-star .focus-ring { fill: none; stroke: none; }
+  .minimap-star:focus-visible .focus-ring { stroke: var(--gold-bright); stroke-width: 1.5; }
+`;
+
 interface Props {
   domain: DomainId;
 }
@@ -28,16 +38,14 @@ export default function DomainMiniMap({ domain }: Props) {
     (c) => patternIds.has(c.from) && patternIds.has(c.to)
   );
 
-  // Static SVG: 400×300 viewBox centred on domain cx,cy
-  const vw = 800;
-  const vh = 600;
   const { cx, cy, rx, ry, tint } = domainData;
 
-  // Scale to fit the domain ellipse comfortably in the viewBox
-  const viewMinX = cx - rx * 1.5;
-  const viewMinY = cy - ry * 1.5;
-  const viewW = rx * 3;
-  const viewH = ry * 3;
+  // Close in on the stars, letting the domain ellipse run off the plate: fitting
+  // the whole ellipse shrinks the star names below a readable size.
+  const viewW = 620;
+  const viewH = 400;
+  const viewMinX = cx - viewW / 2;
+  const viewMinY = cy - viewH / 2;
 
   function starR(mag: number) {
     return 3 + mag * 7;
@@ -56,7 +64,10 @@ export default function DomainMiniMap({ domain }: Props) {
       viewBox={`${viewMinX} ${viewMinY} ${viewW} ${viewH}`}
       preserveAspectRatio="xMidYMid meet"
       style={{ display: 'block' }}
+      role="group"
+      aria-label={`Star chart of the ${domainData.name} patterns`}
     >
+      <style>{STAR_LINK_CSS}</style>
       <defs>
         <pattern
           id={`mini-hatch-${domain}`}
@@ -115,12 +126,15 @@ export default function DomainMiniMap({ domain }: Props) {
         );
       })}
 
-      {/* Stars */}
+      {/* Stars — each links to its pattern page */}
       {domainPatterns.map((p) => {
         const r = starR(p.mag);
         const col = starColor(p.type);
         return (
-          <g key={p.id}>
+          <a key={p.id} href={patternPageHref(p.id)} className="minimap-star">
+            {/* Unpainted, so small stars still give a comfortable pointer target */}
+            <circle cx={p.x} cy={p.y} r={28} fill="none" pointerEvents="all" />
+            <circle className="focus-ring" cx={p.x} cy={p.y} r={r * 2.2} />
             <circle cx={p.x} cy={p.y} r={r * 3} fill={col} opacity={0.08} />
             <circle cx={p.x} cy={p.y} r={r * 1.8} fill={col} opacity={0.15} />
             <circle cx={p.x} cy={p.y} r={r} fill={col} opacity={0.90} />
@@ -132,18 +146,16 @@ export default function DomainMiniMap({ domain }: Props) {
             )}
             <text
               x={p.x}
-              y={p.y + r + 14}
+              y={p.y + r + 17}
               textAnchor="middle"
-              fontSize={13}
+              fontSize={18}
               fontFamily="'Cormorant Garamond', serif"
               fontStyle="italic"
-              fill="#e8dcb8"
-              opacity={0.75}
               style={{ userSelect: 'none' }}
             >
               {p.name}
             </text>
-          </g>
+          </a>
         );
       })}
 
@@ -154,6 +166,7 @@ export default function DomainMiniMap({ domain }: Props) {
         fontSize={11}
         fontFamily="'JetBrains Mono', monospace"
         fill="rgba(212,177,94,0.35)"
+        aria-hidden="true"
         style={{ userSelect: 'none' }}
       >
         ✦ Plate {PLATE_NUMS[domain]} ✦
