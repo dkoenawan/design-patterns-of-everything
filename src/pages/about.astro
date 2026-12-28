@@ -5,6 +5,8 @@ import Cartouche from '../components/Cartouche.astro';
 import ProfileSheet from '../components/ProfileSheet';
 import CareerTimelineViz from '../components/CareerTimelineViz';
 import DomainRadarViz from '../components/DomainRadarViz';
+import { patterns, patternPageHref } from '../lib/atlas-data';
+import { caseStudies } from '../lib/case-studies';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -29,6 +31,15 @@ const principles = [
   'Automate the mundane; reserve judgement for the novel',
   'Complexity is always the enemy — even when you invited it in',
 ];
+
+const work = caseStudies.map((study) => ({
+  ...study,
+  applied: study.patterns.map((id) => {
+    const pattern = patterns.find((p) => p.id === id);
+    if (!pattern) throw new Error(`about: ${study.slug} applies unknown pattern "${id}"`);
+    return { name: pattern.name, href: patternPageHref(id) };
+  }),
+}));
 
 const name = 'Daniel Koenawan';
 const description = 'Solution architect with experience across backend systems, data pipelines, cloud infrastructure, and frontend architecture.';
@@ -137,6 +148,32 @@ const jsonLd = {
       </Cartouche>
     </section>
 
+    <!-- ── Case studies ───────────────────────────────────────── -->
+    <section class="work-row">
+      <Cartouche label="Field observations — patterns in practice">
+        <h2 class="section-title">Case Studies</h2>
+        <ul class="work-list">
+          {work.map((study) => (
+            <li class="work-item">
+              <span class="work-ref">{study.ref}</span>
+              <div class="work-body">
+                <h3 class="work-title">
+                  <a href={`${base}/case-studies/${study.slug}/`} class="work-link">{study.title}</a>
+                </h3>
+                <p class="work-subtitle">{study.subtitle}</p>
+                <ul class="work-patterns" aria-label={`Patterns applied in ${study.title}`}>
+                  {study.applied.map((p) => (
+                    <li><a href={p.href} class="work-pattern-link">{p.name}</a></li>
+                  ))}
+                </ul>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <a href={`${base}/case-studies/`} class="nav-link work-index-link">All case studies →</a>
+      </Cartouche>
+    </section>
+
     <!-- ── Principles ─────────────────────────────────────────── -->
     <section class="principles-row">
       <Cartouche label="Guiding principles — first axioms">
@@ -188,7 +225,7 @@ const jsonLd = {
     <section class="footer-row">
       <div class="footer-nav">
         <a href={`${base}/`} class="nav-link">← Atlas home</a>
-        <a href={`${base}/backend`} class="nav-link">Explore patterns →</a>
+        <a href={`${base}/patterns-catalog/`} class="nav-link">Explore patterns →</a>
       </div>
       <p class="footer-coord">Observer chart · RA +000° Dec +000°</p>
     </section>
@@ -321,6 +358,81 @@ const jsonLd = {
     letter-spacing: 1.5px;
     text-transform: uppercase;
     color: var(--ink-dim);
+  }
+
+  /* ── Case studies ── */
+  .work-list,
+  .work-patterns {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .work-list {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .work-item {
+    display: grid;
+    grid-template-columns: 80px 1fr;
+    gap: 4px 16px;
+    align-items: baseline;
+  }
+
+  .work-ref {
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: var(--ink-dim);
+  }
+
+  .work-title {
+    font-size: 21px;
+    line-height: 1.2;
+  }
+
+  .work-link {
+    color: var(--gold);
+    text-decoration: none;
+  }
+
+  .work-link:hover,
+  .work-pattern-link:hover {
+    color: var(--gold-bright);
+  }
+
+  .work-subtitle {
+    font-size: 16px;
+    color: var(--ink-dim);
+    line-height: 1.5;
+    margin: 4px 0 8px;
+  }
+
+  .work-patterns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+  }
+
+  .work-pattern-link {
+    font-size: 15px;
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 0.5px solid var(--paper-border);
+  }
+
+  .work-index-link {
+    display: inline-block;
+    margin-top: 24px;
+  }
+
+  @media (max-width: 600px) {
+    .work-item {
+      grid-template-columns: 1fr;
+    }
   }
 
   /* ── Principles ── */
