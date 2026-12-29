@@ -497,6 +497,11 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
               eleven intermediate layers simply stopped carrying the prop.
             </p>
             <p>
+              React matches a context by object identity, so an MFE that bundled its own
+              copy of the auth module would have read an empty context. The module was
+              therefore shared as a singleton, on the same terms as React itself.
+            </p>
+            <p>
               Where state needed to cross MFE boundaries (e.g. a payments event
               visible to the notifications MFE), a lightweight event bus was introduced
               at the shell level. No shared global store — only typed, versioned events
@@ -518,6 +523,38 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
               dependency. The shell owned the resolved version. This eliminated the
               "double React" problem that had caused hook invariant failures in early
               proof-of-concept work.
+            </p>
+
+            <h2 class="section-heading">Composition over Configuration</h2>
+            <p>
+              Context suited the session because many components read it. Most of the
+              other threaded props had a single reader, and those were removed by
+              composition: a page builds the widget itself and passes it down as
+              <code>children</code> or a named slot, so the layout components in between
+              never see its data.
+            </p>
+            <p>
+              The design system followed the same rule. Its components own structure,
+              styling and accessibility, and callers supply the content of each region.
+              A team that needed a new variation composed it inside its own MFE instead
+              of asking for another flag on a shared component, which kept
+              product-specific changes out of the shared package's release cycle.
+            </p>
+
+            <h2 class="section-heading">State Placed by Scope</h2>
+            <p>
+              Before a domain was extracted, each piece of its state was given one owner:
+            </p>
+            <ul class="prose-list">
+              <li>Open panels and form drafts stay in the component that uses them</li>
+              <li>Filters, tabs and selected records go in the URL, so links between MFEs carry them</li>
+              <li>API responses live in a cache inside the MFE that fetched them</li>
+              <li>Only the session is shared, read-only, through the shell</li>
+            </ul>
+            <p>
+              Events on the bus announce that something changed and never carry the state
+              itself. A receiving MFE re-reads from its own API, so one that loads after
+              the event was sent still shows current data.
             </p>
 
             <h2 class="section-heading">Team Enablement</h2>
@@ -566,7 +603,7 @@ const jsonLd = caseStudyJsonLd(Astro.site!, study);
             The event bus — introduced late as an afterthought for cross-MFE communication
             — became a source of invisible coupling within three months. Teams added
             event types without a schema registry, and by month four, the payments MFE
-            was listening to events from six other teams with no versioning contract.
+            was listening to events from every other team with no versioning contract.
             A typed event schema registry, enforced in CI from day one, would have
             prevented this.
           </p>
