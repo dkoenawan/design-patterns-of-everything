@@ -14,6 +14,9 @@ const patternName = (id: string) => patterns.find((p) => p.id === id)!.name;
 const severityDots = (s: number) =>
   Array.from({ length: 5 }, (_, i) => (i < s ? '◆' : '◇')).join('');
 
+// Index order: most severe first; register order within a severity (sort is stable)
+const bySeverity = [...antiPatterns].sort((a, b) => b.severity - a.severity);
+
 const description =
   'Common architectural anti-patterns across Backend, Data Pipeline, Infrastructure, and Frontend — what they look like, why they persist, and how to eliminate them.';
 
@@ -120,6 +123,29 @@ const jsonLd = {
         <div class="viz-canvas">
           <BlastRadiusViz client:visible />
         </div>
+      </Cartouche>
+    </section>
+
+    <!-- ── Hazard index ───────────────────────────────────────── -->
+    <section class="index-row">
+      <Cartouche label="Hazard index — most severe first">
+        <nav aria-labelledby="hazard-index-title">
+          <h2 class="viz-title" id="hazard-index-title">Index of Hazards</h2>
+          <ol class="index-list">
+            {bySeverity.map((ap) => (
+              <li>
+                <a href={`#${ap.id}`} class="index-link">
+                  <span class="index-name">{ap.name}</span>
+                  <span class="index-domain" style={`color: ${ap.tint}`}>{ap.domainLabel}</span>
+                  <span class="index-severity">
+                    <span aria-hidden="true">{severityDots(ap.severity)}</span>
+                    <span class="index-severity-label">{severityLabel[ap.severity]}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
       </Cartouche>
     </section>
 
@@ -344,6 +370,63 @@ const jsonLd = {
     width: 100%;
     background: rgba(10, 14, 26, 0.45);
     border: 0.5px solid var(--paper-border);
+  }
+
+  /* ── Hazard index ── */
+  .index-list {
+    list-style: none;
+    padding: 0;
+    margin-top: 16px;
+  }
+
+  .index-link {
+    display: grid;
+    grid-template-columns: 1fr 130px 150px;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 10px 0;
+    border-top: 0.5px solid var(--line-faint);
+    text-decoration: none;
+  }
+
+  .index-name {
+    font-size: 18px;
+    color: var(--ink);
+    transition: color 150ms;
+  }
+
+  .index-link:hover .index-name,
+  .index-link:focus-visible .index-name {
+    color: var(--gold-bright);
+  }
+
+  .index-domain {
+    font-size: 14px;
+  }
+
+  .index-severity {
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: var(--ink-dim);
+    white-space: nowrap;
+  }
+
+  .index-severity-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    margin-left: 6px;
+  }
+
+  @media (max-width: 560px) {
+    .index-link {
+      grid-template-columns: 1fr auto;
+    }
+
+    .index-name {
+      grid-column: 1 / -1;
+    }
   }
 
   /* ── Entry ── */
