@@ -68,6 +68,9 @@ On the pannable Atlas, the star field lives inside the world `<svg>` so it pans 
 
 Use domain tints **only** as 4–14% opacity hatched fills (diagonal lines, `patternTransform="rotate(45deg + i*22deg)"`) inside the constellation ellipse, with a radial mask that fades to transparent at the edge. Single-character glyphs (●) in legends use the tint at full opacity. **Never** fill a region with a flat or radial-blob tint colour — always hatch.
 
+### Print edition
+Printing or saving as PDF re-inks the same tokens as dark ink on bare paper. The values live in `src/styles/print.css`; components that use tokens need no print rules of their own. The backdrop, navigation, animated plates and playgrounds do not print. Drawn SVG diagrams (`role="img"`) keep their dark plate. The home chart prints as drawn.
+
 ### Rules
 - **Never** introduce a new colour without adding it to this list first.
 - **Never** use pure black (`#000`) or pure white (`#fff`). Use `--sky` and `--ink`.
