@@ -1,0 +1,146 @@
+/* ── Print edition ───────────────────────────────────
+   Dark ink on bare paper, for printing or saving as PDF.
+   Colours come from re-inking the atlas.css tokens, so components that use
+   tokens need nothing extra. !important is reserved for beating Astro's
+   scoped styles and inline styles.
+   The home page is one pannable dark chart with no document to re-ink, so it
+   prints as drawn: hence the AtlasMap exceptions. */
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+
+  :root:not(:has(astro-island[component-url*='AtlasMap'])) {
+    /* The page declares color-scheme dark, which would keep the canvas dark */
+    color-scheme: light;
+
+    --sky:          transparent;
+    --ink:          #0a0e1a;
+    --ink-dim:      #4a4230;
+    --ink-faint:    #6b6045;
+    --gold:         #7a5c16;
+    --gold-bright:  #5f4710;
+    --line:         rgba(122, 92, 22, 0.45);
+    --line-faint:   rgba(122, 92, 22, 0.20);
+    --anti:         #8f3f2c;
+    --paper:        transparent;
+    --paper-border: rgba(122, 92, 22, 0.55);
+
+    --tint-frontend: #2f5a8c;
+    --tint-backend:  #8f4f2c;
+    --tint-data:     #4a7034;
+    --tint-infra:    #74488a;
+
+    --bronze:     #80521f;
+    --silver:     #4d5a66;
+    --gold-medal: #7a5c16;
+  }
+
+  /* Otherwise links are caught part-way between their screen and print inks */
+  *, *::before, *::after {
+    transition: none !important;
+  }
+
+  /* ── Furniture that only works on screen ── */
+  body:not(:has(astro-island[component-url*='AtlasMap'])) :is(
+    .site-nav,
+    .site-footer,
+    .breadcrumb,
+    .footer-row,
+    .cs-footer,
+    .search-box,
+    .filter-section,
+    astro-island[component-url*='AtlasBackdrop']
+  ) {
+    display: none !important;
+  }
+
+  /* Animated plates draw light on dark, and are blank until scrolled to.
+     A section that exists only to frame one goes with it. */
+  section:has(> .cartouche > .viz-canvas astro-island),
+  section:has(astro-island[component-url*='SkillTree']),
+  .hero-map,
+  .viz-frame,
+  .viz-frame + .viz-caption {
+    display: none !important;
+  }
+
+  /* Bars fill on scroll, so an unscrolled page would print them as 0%.
+     The years beside them always print. */
+  [role='meter'] {
+    visibility: hidden;
+  }
+
+  /* Playgrounds: heading, introduction and editor */
+  .pattern-body #live-playground,
+  .pattern-body #live-playground + p,
+  .pattern-body astro-island {
+    display: none !important;
+  }
+
+  /* ── Page flow ── */
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    gap: 20px !important;
+  }
+
+  .cartouche {
+    backdrop-filter: none !important;
+    box-decoration-break: clone;
+  }
+
+  h1, h2, h3, h4 {
+    break-after: avoid;
+  }
+
+  p, li {
+    orphans: 3;
+    widows: 3;
+  }
+
+  tr, figure, blockquote, .cert-badge, .principle-item {
+    break-inside: avoid;
+  }
+
+  /* ── Patterns catalogue: badge colours are inline hex, picked for the dark sky ── */
+  .pattern-card,
+  .badge {
+    background: transparent !important;
+    break-inside: avoid;
+  }
+
+  .badge-domain {
+    color: var(--ink) !important;
+  }
+
+  /* ── Code: one ink, and wrapped, since paper cannot scroll ── */
+  pre, pre code, pre span {
+    color: var(--ink) !important;
+    background: transparent !important;
+  }
+
+  pre {
+    font-size: 8pt !important;
+    letter-spacing: 0 !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    border: 0.5px solid var(--paper-border);
+  }
+
+  pre code {
+    font-size: inherit !important;
+    letter-spacing: inherit;
+  }
+
+  /* ── Drawn diagrams keep their night plate: their inks are fixed in the SVG ── */
+  svg[role='img'] {
+    --ink:       #e8dcb8;
+    --ink-dim:   #a39570;
+    --ink-faint: #5a4f33;
+    --gold:      #d4b15e;
+    background: #0a0e1a !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
