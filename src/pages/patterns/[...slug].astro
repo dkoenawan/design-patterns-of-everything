@@ -1,7 +1,9 @@
 ---
+import type { MarkdownHeading } from 'astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AtlasBackdrop from '../../components/AtlasBackdrop';
 import Cartouche from '../../components/Cartouche.astro';
+import PatternContents from '../../components/PatternContents.astro';
 import PatternLink from '../../components/PatternLink.astro';
 import { domains, patterns, connectedPatterns, patternPageHref, type Pattern } from '../../lib/atlas-data';
 import { caseStudiesApplying } from '../../lib/case-studies';
@@ -29,7 +31,12 @@ export async function getStaticPaths() {
       const slug = p.href!.replace(/^\/patterns\//, '');
       return {
         params: { slug },
-        props: { pattern: p, Content: mod.Content, frontmatter: mod.frontmatter ?? {} },
+        props: {
+          pattern: p,
+          Content: mod.Content,
+          headings: mod.getHeadings(),
+          frontmatter: mod.frontmatter ?? {},
+        },
       };
     });
 }
@@ -37,10 +44,11 @@ export async function getStaticPaths() {
 interface Props {
   pattern: Pattern;
   Content: any;
+  headings: MarkdownHeading[];
   frontmatter: Record<string, any>;
 }
 
-const { pattern, Content, frontmatter } = Astro.props as Props;
+const { pattern, Content, headings, frontmatter } = Astro.props as Props;
 // BASE_URL has no trailing slash (base: '/design-patterns-of-everything')
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 
@@ -142,6 +150,9 @@ const jsonLd = {
 
       <p class="pattern-note">{pattern.note}</p>
     </Cartouche>
+
+    <!-- ── Contents, from the MDX headings ─────────────────────── -->
+    <PatternContents headings={headings} />
 
     <!-- ── MDX body ────────────────────────────────────────────── -->
     <article class="pattern-body">
