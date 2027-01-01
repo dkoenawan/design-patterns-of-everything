@@ -1,0 +1,86 @@
+---
+import type { MarkdownHeading } from 'astro';
+import Cartouche from './Cartouche.astro';
+
+// Contents list for a pattern page, built from the headings of its MDX file,
+// so a new or renamed heading needs no change here.
+interface Props {
+  headings: MarkdownHeading[];
+}
+
+interface Entry extends MarkdownHeading {
+  children: MarkdownHeading[];
+}
+
+const entries: Entry[] = [];
+for (const heading of Astro.props.headings) {
+  if (heading.depth === 2) entries.push({ ...heading, children: [] });
+  else if (heading.depth === 3) entries.at(-1)?.children.push(heading);
+}
+---
+
+{entries.length > 0 && (
+  <Cartouche label="On this plate">
+    <nav aria-label="On this plate">
+      <ol class="contents-list" role="list">
+        {entries.map((entry) => (
+          <li>
+            <a href={`#${entry.slug}`}>{entry.text}</a>
+            {entry.children.length > 0 && (
+              <ol class="contents-sublist" role="list">
+                {entry.children.map((child) => (
+                  <li><a href={`#${child.slug}`}>{child.text}</a></li>
+                ))}
+              </ol>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  </Cartouche>
+)}
+
+<style>
+  .contents-list,
+  .contents-sublist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .contents-list li {
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+
+  .contents-list > li:first-child {
+    margin-top: 0;
+  }
+
+  .contents-list a {
+    font-size: 17px;
+    color: var(--gold);
+    text-decoration: none;
+  }
+
+  .contents-sublist {
+    margin: 2px 0 10px;
+    padding-left: 16px;
+    border-left: 0.5px solid var(--paper-border);
+  }
+
+  .contents-sublist a {
+    font-size: 15px;
+    color: var(--ink-dim);
+  }
+
+  .contents-list a:hover,
+  .contents-list a:focus-visible {
+    color: var(--gold-bright);
+  }
+
+  /* Headings reached by a link must clear the sticky 52px site nav */
+  :global(.pattern-body :is(h2, h3)) {
+    scroll-margin-top: 72px;
+  }
+</style>
